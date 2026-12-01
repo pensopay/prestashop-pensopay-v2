@@ -98,4 +98,21 @@ final class AccountTest extends TestCase
 
         serialize(self::fixture());
     }
+
+    public function testPrivateKeyNeverAppearsInStackTraceOfInvalidBody(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            Account::fromArray(['id' => 1, 'private_key' => self::PRIVATE_KEY]);
+            self::fail('Expected UnexpectedResponseException.');
+        } catch (UnexpectedResponseException $e) {
+            self::assertStringNotContainsString('PRIVATE', $e->getTraceAsString());
+            self::assertStringNotContainsString('PRIVATE', print_r($e->getTrace(), true));
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
+    }
 }

@@ -17,6 +17,7 @@ namespace PensoPay\PrestaShop\Tests\Unit\Api;
 
 use PensoPay\PrestaShop\Api\ClientConfig;
 use PensoPay\PrestaShop\Api\Environment;
+use PensoPay\PrestaShop\Api\Exception\ConfigurationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -24,9 +25,19 @@ final class ClientConfigTest extends TestCase
 {
     private const API_KEY = 'sk_test_0123456789abcdefSECRETwxyz';
 
-    public function testDefaultsToProductionBaseUrl(): void
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function unsetBaseUrls(): iterable
     {
-        $config = new ClientConfig(self::API_KEY, Environment::Test);
+        yield 'not set' => [null];
+        yield 'blank' => ['  '];
+    }
+
+    #[DataProvider('unsetBaseUrls')]
+    public function testDefaultsToProductionBaseUrl(?string $baseUrl): void
+    {
+        $config = new ClientConfig(self::API_KEY, Environment::Test, $baseUrl);
 
         self::assertSame('https://api.pensopay.com/v2', $config->getBaseUrl());
     }
@@ -53,8 +64,8 @@ final class ClientConfigTest extends TestCase
     {
         try {
             new ClientConfig($key, Environment::Test);
-            self::fail('Expected InvalidArgumentException.');
-        } catch (\InvalidArgumentException $e) {
+            self::fail('Expected ConfigurationException.');
+        } catch (ConfigurationException $e) {
             self::assertStringNotContainsString('SECRET', $e->getMessage());
         }
     }
@@ -80,16 +91,16 @@ final class ClientConfigTest extends TestCase
     #[DataProvider('invalidBaseUrls')]
     public function testRejectsInvalidBaseUrl(string $baseUrl): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
         new ClientConfig(self::API_KEY, Environment::Test, $baseUrl);
     }
 
     public function testRejectsNonPositiveTimeout(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(ConfigurationException::class);
 
-        new ClientConfig(self::API_KEY, Environment::Test, ClientConfig::DEFAULT_BASE_URL, 0.0);
+        new ClientConfig(self::API_KEY, Environment::Test, null, 0.0);
     }
 
     public function testRedactReplacesKey(): void
@@ -117,5 +128,22 @@ final class ClientConfigTest extends TestCase
         $this->expectException(\LogicException::class);
 
         serialize(new ClientConfig(self::API_KEY, Environment::Test));
+    }
+
+    public function testInvalidKeyNeverAppearsInStackTrace(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+
+        try {
+            new ClientConfig('sk_test SECRET with a space', Environment::Test);
+            self::fail('Expected ConfigurationException.');
+        } catch (ConfigurationException $e) {
+            self::assertStringNotContainsString('SECRET', $e->getTraceAsString());
+            self::assertStringNotContainsString('SECRET', print_r($e->getTrace(), true));
+        } finally {
+            if ($previous !== false) {
+                ini_set('zend.exception_ignore_args', $previous);
+            }
+        }
     }
 }

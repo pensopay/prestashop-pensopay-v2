@@ -62,21 +62,11 @@ final class Account
      */
     public static function fromArray(array $data): self
     {
-        if (!array_key_exists('id', $data) || !is_int($data['id'])) {
-            throw UnexpectedResponseException::invalidBody('Account field "id" is missing or not an integer.');
-        }
-
-        foreach (self::REQUIRED_STRING_FIELDS as $field) {
-            if (!array_key_exists($field, $data) || !is_string($data[$field])) {
-                throw UnexpectedResponseException::invalidBody(sprintf('Account field "%s" is missing or not a string.', $field));
-            }
-        }
-
-        foreach (self::OPTIONAL_STRING_FIELDS as $field) {
-            if (isset($data[$field]) && !is_string($data[$field])) {
-                // No value in the message: private_key is a secret.
-                throw UnexpectedResponseException::invalidBody(sprintf('Account field "%s" is not a string.', $field));
-            }
+        $error = self::findInvalidField($data);
+        if ($error !== null) {
+            // $data holds private_key, and PHP 8.1 traces show the parameter's current value.
+            $data = [];
+            throw UnexpectedResponseException::invalidBody($error);
         }
 
         return new self(
@@ -145,6 +135,33 @@ final class Account
     public function __unserialize(array $data): void
     {
         throw new \LogicException(self::class . ' cannot be unserialized.');
+    }
+
+    /**
+     * Returns instead of throwing, so the exception is created in a frame that no longer holds $data.
+     *
+     * @param array<mixed> $data
+     */
+    private static function findInvalidField(array $data): ?string
+    {
+        if (!array_key_exists('id', $data) || !is_int($data['id'])) {
+            return 'Account field "id" is missing or not an integer.';
+        }
+
+        foreach (self::REQUIRED_STRING_FIELDS as $field) {
+            if (!array_key_exists($field, $data) || !is_string($data[$field])) {
+                return sprintf('Account field "%s" is missing or not a string.', $field);
+            }
+        }
+
+        foreach (self::OPTIONAL_STRING_FIELDS as $field) {
+            if (isset($data[$field]) && !is_string($data[$field])) {
+                // No value in the message: private_key is a secret.
+                return sprintf('Account field "%s" is not a string.', $field);
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -17,10 +17,9 @@ namespace PensoPay\PrestaShop\PrestaShop;
 
 use PensoPay\PrestaShop\Api\ClientConfig;
 use PensoPay\PrestaShop\Api\Environment;
-use PensoPay\PrestaShop\Api\Exception\MissingApiKeyException;
+use PensoPay\PrestaShop\Api\Exception\ConfigurationException;
 use PensoPay\PrestaShop\Api\PensopayClient;
 use Symfony\Component\HttpClient\HttpClient;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 if (!defined('_PS_VERSION_')) {
     exit;
@@ -34,38 +33,17 @@ final class ClientFactory
     public const CONFIG_API_BASE_URL = 'PENSOPAY_API_BASE_URL';
 
     /**
-     * @throws MissingApiKeyException
+     * @throws ConfigurationException
      */
     public static function create(string $moduleVersion): PensopayClient
     {
-        return self::fromValues(
-            self::get(self::CONFIG_API_KEY),
-            self::get(self::CONFIG_ENVIRONMENT),
-            self::get(self::CONFIG_API_BASE_URL),
-            $moduleVersion
+        $config = new ClientConfig(
+            (string) self::get(self::CONFIG_API_KEY),
+            Environment::fromConfig(self::get(self::CONFIG_ENVIRONMENT)),
+            self::get(self::CONFIG_API_BASE_URL)
         );
-    }
 
-    /**
-     * Separate from create() so it can be tested without PrestaShop's Configuration.
-     *
-     * @throws MissingApiKeyException
-     */
-    public static function fromValues(
-        #[\SensitiveParameter] ?string $apiKey,
-        ?string $environment,
-        ?string $baseUrl,
-        string $moduleVersion,
-        ?HttpClientInterface $http = null,
-    ): PensopayClient {
-        if ($apiKey === null || trim($apiKey) === '') {
-            throw new MissingApiKeyException();
-        }
-
-        $baseUrl = $baseUrl !== null && trim($baseUrl) !== '' ? $baseUrl : ClientConfig::DEFAULT_BASE_URL;
-        $config = new ClientConfig($apiKey, Environment::fromConfig($environment), $baseUrl);
-
-        return new PensopayClient($config, $http ?? HttpClient::create(), $moduleVersion);
+        return new PensopayClient($config, HttpClient::create(), $moduleVersion);
     }
 
     private static function get(string $key): ?string

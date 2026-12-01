@@ -20,12 +20,8 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * No API key is configured, so no request was sent.
+ * The module settings can't be used (API key, base URL, timeout), so no request was sent.
  */
-class MissingApiKeyException extends PensopayException
+class ConfigurationException extends PensopayException
 {
-    public function __construct()
-    {
-        parent::__construct('No pensopay API key is configured. Enter it in the module settings.');
-    }
 }

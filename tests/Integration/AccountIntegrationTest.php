@@ -15,10 +15,12 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\Tests\Integration;
 
+use PensoPay\PrestaShop\Api\ClientConfig;
+use PensoPay\PrestaShop\Api\Environment;
 use PensoPay\PrestaShop\Api\Exception\AuthenticationException;
 use PensoPay\PrestaShop\Api\PensopayClient;
-use PensoPay\PrestaShop\PrestaShop\ClientFactory;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\HttpClient;
 
 /**
  * Calls the real API. Runs only when PENSOPAY_TEST_API_KEY is set (PENSOPAY_TEST_BASE_URL is optional).
@@ -34,7 +36,9 @@ final class AccountIntegrationTest extends TestCase
 
         $baseUrl = getenv('PENSOPAY_TEST_BASE_URL');
 
-        return ClientFactory::fromValues($apiKey ?? $key, 'test', is_string($baseUrl) ? $baseUrl : null, 'integration-test');
+        $config = new ClientConfig($apiKey ?? $key, Environment::Test, is_string($baseUrl) ? $baseUrl : null);
+
+        return new PensopayClient($config, HttpClient::create(), 'integration-test');
     }
 
     public function testGetAccount(): void

@@ -15,67 +15,11 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\Tests\Unit\PrestaShop;
 
-use PensoPay\PrestaShop\Api\Environment;
-use PensoPay\PrestaShop\Api\Exception\MissingApiKeyException;
 use PensoPay\PrestaShop\PrestaShop\ClientFactory;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class ClientFactoryTest extends TestCase
 {
-    private const API_KEY = 'sk_test_0123456789abcdefSECRETwxyz';
-
-    /**
-     * @return iterable<string, array{string|null}>
-     */
-    public static function missingKeys(): iterable
-    {
-        yield 'not set' => [null];
-        yield 'blank' => ['  '];
-    }
-
-    #[DataProvider('missingKeys')]
-    public function testThrowsWhenApiKeyIsMissing(?string $key): void
-    {
-        $this->expectException(MissingApiKeyException::class);
-
-        ClientFactory::fromValues($key, 'live', null, '1.0.0');
-    }
-
-    public function testDefaultsToProductionAndTest(): void
-    {
-        $url = null;
-        $http = new MockHttpClient(function (string $method, string $requestUrl) use (&$url): MockResponse {
-            $url = $requestUrl;
-
-            return new MockResponse('{"methods":[]}');
-        });
-
-        $client = ClientFactory::fromValues(self::API_KEY, null, '', '1.0.0', $http);
-        $client->getMethods();
-
-        self::assertSame(Environment::Test, $client->getEnvironment());
-        self::assertSame('https://api.pensopay.com/v2/methods', $url);
-    }
-
-    public function testUsesStoredEnvironmentAndBaseUrl(): void
-    {
-        $url = null;
-        $http = new MockHttpClient(function (string $method, string $requestUrl) use (&$url): MockResponse {
-            $url = $requestUrl;
-
-            return new MockResponse('{"methods":[]}');
-        });
-
-        $client = ClientFactory::fromValues(self::API_KEY, 'live', 'https://staging.example.test/v2', '1.0.0', $http);
-        $client->getMethods();
-
-        self::assertSame(Environment::Live, $client->getEnvironment());
-        self::assertSame('https://staging.example.test/v2/methods', $url);
-    }
-
     public function testConfigKeysMatchModuleFile(): void
     {
         $module = (string) file_get_contents(dirname(__DIR__, 3) . '/pensopay.php');

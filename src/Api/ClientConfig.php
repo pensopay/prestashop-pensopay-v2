@@ -15,6 +15,8 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\Api;
 
+use PensoPay\PrestaShop\Api\Exception\ConfigurationException;
+
 if (!defined('_PS_VERSION_')) {
     exit;
 }
@@ -36,31 +38,33 @@ final class ClientConfig
     private readonly float $timeout;
 
     /**
-     * @param string $baseUrl override for internal use (staging), not a merchant setting
+     * @param string|null $baseUrl override for internal use (staging), not a merchant setting; null or blank means production
      *
-     * @throws \InvalidArgumentException
+     * @throws ConfigurationException
      */
     public function __construct(
         #[\SensitiveParameter] string $apiKey,
         private readonly Environment $environment,
-        string $baseUrl = self::DEFAULT_BASE_URL,
+        ?string $baseUrl = null,
         float $timeout = self::DEFAULT_TIMEOUT,
     ) {
-        $apiKey = trim($apiKey);
-        if ($apiKey === '') {
-            throw new \InvalidArgumentException('The pensopay API key is empty.');
+        $this->apiKey = trim($apiKey);
+        // PHP 8.1 ignores #[\SensitiveParameter]; traces show the parameter's current value.
+        $apiKey = '';
+
+        if ($this->apiKey === '') {
+            throw new ConfigurationException('No pensopay API key is configured. Enter it in the module settings.');
         }
 
         // Symfony rejects these too, but puts the whole key in its exception message.
-        if (preg_match('/[^\x21-\x7E]/', $apiKey)) {
-            throw new \InvalidArgumentException('The pensopay API key contains spaces or invalid characters.');
+        if (preg_match('/[^\x21-\x7E]/', $this->apiKey)) {
+            throw new ConfigurationException('The pensopay API key contains spaces or invalid characters.');
         }
 
         if ($timeout <= 0) {
-            throw new \InvalidArgumentException('The API timeout must be greater than 0 seconds.');
+            throw new ConfigurationException('The API timeout must be greater than 0 seconds.');
         }
 
-        $this->apiKey = $apiKey;
         $this->baseUrl = self::normalizeBaseUrl($baseUrl);
         $this->timeout = $timeout;
     }
@@ -125,22 +129,26 @@ final class ClientConfig
         throw new \LogicException(self::class . ' cannot be unserialized.');
     }
 
-    private static function normalizeBaseUrl(string $baseUrl): string
+    private static function normalizeBaseUrl(?string $baseUrl): string
     {
-        $baseUrl = rtrim(trim($baseUrl), '/');
+        $baseUrl = rtrim(trim((string) $baseUrl), '/');
+        if ($baseUrl === '') {
+            return self::DEFAULT_BASE_URL;
+        }
+
         $parts = parse_url($baseUrl);
 
         if ($parts === false || !isset($parts['scheme'], $parts['host']) || $parts['host'] === '') {
-            throw new \InvalidArgumentException(sprintf('The API base URL "%s" is not a valid URL.', $baseUrl));
+            throw new ConfigurationException(sprintf('The API base URL "%s" is not a valid URL.', $baseUrl));
         }
 
         if (strtolower($parts['scheme']) !== 'https') {
-            throw new \InvalidArgumentException(sprintf('The API base URL "%s" must use https.', $baseUrl));
+            throw new ConfigurationException(sprintf('The API base URL "%s" must use https.', $baseUrl));
         }
 
         // Credentials would leak through URLs in error messages. A query or fragment breaks appended paths.
         if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
-            throw new \InvalidArgumentException('The API base URL must not contain credentials, a query or a fragment.');
+            throw new ConfigurationException('The API base URL must not contain credentials, a query or a fragment.');
         }
 
         return $baseUrl;

@@ -31,7 +31,7 @@ final class ErrorMapper
     // Stops a large or hostile body from flooding logs.
     private const MAX_API_MESSAGE_LENGTH = 500;
 
-    public static function fromResponse(int $status, string $body, ?ClientConfig $config = null): PensopayException
+    public static function fromResponse(int $status, string $body, ClientConfig $config): PensopayException
     {
         $apiMessage = self::extractApiMessage($body, $config);
 
@@ -60,9 +60,9 @@ final class ErrorMapper
     /**
      * Does not chain $e: it can wrap exceptions whose traces hold the request options and token.
      */
-    public static function fromTransport(TransportExceptionInterface $e, ?ClientConfig $config = null): NetworkException
+    public static function fromTransport(TransportExceptionInterface $e, ClientConfig $config): NetworkException
     {
-        $detail = self::redact(trim($e->getMessage()), $config);
+        $detail = $config->redact(trim($e->getMessage()));
         $type = (new \ReflectionClass($e))->getShortName();
 
         return new NetworkException(
@@ -71,7 +71,7 @@ final class ErrorMapper
         );
     }
 
-    private static function extractApiMessage(string $body, ?ClientConfig $config): ?string
+    private static function extractApiMessage(string $body, ClientConfig $config): ?string
     {
         if ($body === '') {
             return null;
@@ -89,7 +89,7 @@ final class ErrorMapper
         }
 
         // Before truncating, so a cut can't leave part of the key.
-        $message = self::redact($data['message'], $config);
+        $message = $config->redact($data['message']);
 
         // Control characters could break log lines.
         $message = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $message));
@@ -102,10 +102,5 @@ final class ErrorMapper
         }
 
         return $message;
-    }
-
-    private static function redact(string $text, ?ClientConfig $config): string
-    {
-        return $config !== null ? $config->redact($text) : $text;
     }
 }

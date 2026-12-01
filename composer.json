@@ -33,12 +33,17 @@
       "Composer\\Config::disableProcessTimeout",
       "docker run --rm -v \"$PWD\":/var/www/html/modules/pensopay:ro -w /var/www/html/modules/pensopay -e _PS_ROOT_DIR_=/var/www/html --entrypoint php prestashop/prestashop:${PS_VERSION:-8.1.7-8.1-apache} vendor/bin/phpstan analyse --memory-limit=1G"
     ],
-    "test": "phpunit"
+    "test": "phpunit",
+    "test:ps": [
+      "Composer\\Config::disableProcessTimeout",
+      "docker run --rm -v \"$PWD\":/var/www/html/modules/pensopay:ro -w /var/www/html/modules/pensopay -e PS_ROOT_DIR=/var/www/html --entrypoint php prestashop/prestashop:${PS_VERSION:-8.1.7-8.1-apache} vendor/bin/phpunit --testsuite Unit --do-not-cache-result"
+    ]
   },
   "scripts-descriptions": {
     "lint": "Check code style (PHP-CS-Fixer, PrestaShop rules)",
     "lint:fix": "Fix code style",
     "stan": "Run PHPStan inside the prestashop/prestashop Docker image (override version with PS_VERSION)",
-    "test": "Run unit tests (PHPUnit)"
+    "test": "Run unit tests (PHPUnit)",
+    "test:ps": "Run unit tests inside the prestashop/prestashop Docker image against core's Symfony (override version with PS_VERSION)"
   }
 }

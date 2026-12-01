@@ -154,6 +154,11 @@ jobs:
         if: matrix.stan
         run: PS_VERSION="$PS_IMAGE_TAG" composer stan
 
+      # Unit tests against core's Symfony HttpClient (4.4 on PS 8, 6.4 on PS 9), not our dev copy.
+      - name: Unit tests against PrestaShop core
+        if: matrix.stan
+        run: PS_VERSION="$PS_IMAGE_TAG" composer test:ps
+
       # The shop should load the same vendor/ a release zip contains, so a
       # src/ class that depends on a dev package fails here, not in production.
       # PHPStan above still had the dev dependencies.
