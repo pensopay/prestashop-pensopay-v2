@@ -129,6 +129,11 @@ install_and_check() {
     fail "registered hooks do not match the expected hooks"
   fi
   echo "OK: $MODULE is registered on all expected hooks."
+
+  local env
+  env="$(sql "SELECT value FROM ps_configuration WHERE name = 'PENSOPAY_ENVIRONMENT'")"
+  [ "$env" = "test" ] || fail "after install, expected PENSOPAY_ENVIRONMENT = test, got '${env}'"
+  echo "OK: $MODULE starts in the test environment."
 }
 
 uninstall_and_check() {
@@ -141,7 +146,9 @@ uninstall_and_check() {
   [ -z "$state" ] || fail "after uninstall, expected no ps_module row, got active = '${state}'"
   rows="$(sql "SELECT COUNT(*) FROM ps_hook_module WHERE id_module = ${id}")"
   [ "$rows" = "0" ] || fail "after uninstall, expected no ps_hook_module rows for id_module $id, got $rows"
-  echo "OK: $MODULE is uninstalled and no hook registrations remain."
+  rows="$(sql "SELECT COUNT(*) FROM ps_configuration WHERE name LIKE 'PENSOPAY\\_%'")"
+  [ "$rows" = "0" ] || fail "after uninstall, expected no PENSOPAY_ configuration rows, got $rows"
+  echo "OK: $MODULE is uninstalled and no hook registrations or configuration remain."
 }
 
 # Bootstraps PrestaShop and creates the module instance, as the back-office

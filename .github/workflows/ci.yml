@@ -68,6 +68,20 @@ jobs:
       - name: Unit tests
         run: composer test
 
+      # Secrets can't be used in "if", so check for the key first.
+      # Fork and Dependabot PRs get no secrets, so the test is skipped there.
+      - name: Check for pensopay test key
+        id: pensopay-key
+        env:
+          PENSOPAY_TEST_API_KEY: ${{ secrets.PENSOPAY_TEST_API_KEY }}
+        run: echo "present=$([ -n "$PENSOPAY_TEST_API_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Integration tests (pensopay test account)
+        if: steps.pensopay-key.outputs.present == 'true'
+        env:
+          PENSOPAY_TEST_API_KEY: ${{ secrets.PENSOPAY_TEST_API_KEY }}
+        run: vendor/bin/phpunit --testsuite Integration
+
       # PrestaShop 8.x runs on PHP 7.2+ and includes pensopay.php to build the
       # module list. The file must parse there, so the PHP version check inside
       # it can run and show an error instead of a fatal parse error. The same

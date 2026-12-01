@@ -33,6 +33,7 @@ The first start downloads the image and installs the shop, which takes a few min
 |---|---|
 | `composer lint` / `lint:fix` | Check / fix code style (PHP-CS-Fixer, PrestaShop rules) |
 | `composer test` | Unit tests (PHPUnit) |
+| `PENSOPAY_TEST_API_KEY=… vendor/bin/phpunit --testsuite Integration` | Calls the real pensopay API with a test key. CI runs it when the `PENSOPAY_TEST_API_KEY` secret is set |
 | `composer stan` | PHPStan inside the PrestaShop 8.1 Docker image, so it sees core classes. Another version: `PS_VERSION=<image tag> composer stan` |
 | `make up` / `down` / `logs` / `shell` | Start, stop, follow logs of, or open a shell in a shop |
 | `make reset` | Delete a shop and its database, for a clean install on the next start |

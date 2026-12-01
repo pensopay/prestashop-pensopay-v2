@@ -38,11 +38,25 @@ final class ClientConfigTest extends TestCase
         self::assertSame(self::API_KEY, $config->getApiKey());
     }
 
-    public function testRejectsEmptyApiKey(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidKeys(): iterable
     {
-        $this->expectException(\InvalidArgumentException::class);
+        yield 'empty' => ['   '];
+        yield 'inner space' => ['sk_test SECRET'];
+        yield 'non-ascii' => ["sk_test\u{00A0}SECRET"];
+    }
 
-        new ClientConfig('   ', Environment::Test);
+    #[DataProvider('invalidKeys')]
+    public function testRejectsInvalidApiKeyWithoutEchoingIt(string $key): void
+    {
+        try {
+            new ClientConfig($key, Environment::Test);
+            self::fail('Expected InvalidArgumentException.');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringNotContainsString('SECRET', $e->getMessage());
+        }
     }
 
     public function testStripsTrailingSlashFromBaseUrl(): void

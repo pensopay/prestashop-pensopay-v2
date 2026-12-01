@@ -51,6 +51,11 @@ final class ClientConfig
             throw new \InvalidArgumentException('The pensopay API key is empty.');
         }
 
+        // Symfony rejects these too, but puts the whole key in its exception message.
+        if (preg_match('/[^\x21-\x7E]/', $apiKey)) {
+            throw new \InvalidArgumentException('The pensopay API key contains spaces or invalid characters.');
+        }
+
         if ($timeout <= 0) {
             throw new \InvalidArgumentException('The API timeout must be greater than 0 seconds.');
         }

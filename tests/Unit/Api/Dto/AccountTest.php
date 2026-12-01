@@ -32,15 +32,15 @@ final class AccountTest extends TestCase
         return Account::fromArray($data);
     }
 
-    public function testMapsFixture(): void
+    public function testMapsEveryFieldOfFixture(): void
     {
+        $expected = json_decode((string) file_get_contents(__DIR__ . '/../../../Fixtures/Api/account.json'), true);
+        self::assertIsArray($expected);
+        unset($expected['private_key']);
+
         $account = self::fixture();
 
-        self::assertSame(1234567, $account->id);
-        self::assertSame('Fixture Shop ApS', $account->name);
-        self::assertSame('Fixture Shop', $account->displayName);
-        self::assertSame('DK12345678', $account->vatNumber);
-        self::assertSame('merchant@example.test', $account->email);
+        self::assertSame($expected, $account->toArray());
         self::assertSame(self::PRIVATE_KEY, $account->getPrivateKey());
     }
 
