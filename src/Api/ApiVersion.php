@@ -19,27 +19,12 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
-/**
- * Version of the Pensopay API that the module targets.
- */
 final class ApiVersion
 {
-    /**
-     * Major API version, part of the base URL.
-     */
     public const VERSION = 'v2';
 
-    /**
-     * Dated API version sent in the "pensopay-version" header on every request.
-     *
-     * Pinned so response shapes do not change when pensopay changes the default
-     * version of an API key. Raise it deliberately, after checking the changelog
-     * and updating the response fixtures in tests/Fixtures/Api.
-     */
+    // Pinned so responses don't change with the key's default version. Update the fixtures when raising it.
     public const HEADER_VERSION = '2026-08.knut';
 
-    /**
-     * Name of the request header that selects the dated API version.
-     */
     public const HEADER_NAME = 'pensopay-version';
 }

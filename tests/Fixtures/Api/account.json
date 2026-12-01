@@ -1,0 +1,12 @@
+{
+  "id": 1234567,
+  "name": "Fixture Shop ApS",
+  "display_name": "Fixture Shop",
+  "display_locale": "da_DK",
+  "company": "Fixture Shop ApS",
+  "vat_number": "DK12345678",
+  "url": "https://shop.example.test",
+  "version": "2026-08.knut",
+  "email": "merchant@example.test",
+  "private_key": "pk_fixture_0123456789abcdefPRIVATEwxyz"
+}

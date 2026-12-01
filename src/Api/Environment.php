@@ -20,24 +20,14 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * The environment the module processes payments in.
- *
- * pensopay API v2 has one base URL for both environments. Test payments are
- * created with the "testmode" flag, so this value decides that flag rather than
- * which host requests go to.
+ * Decides the "testmode" flag on payments. Both environments use the same base URL.
  */
 enum Environment: string
 {
     case Live = 'live';
     case Test = 'test';
 
-    /**
-     * Reads the environment from a stored configuration value.
-     *
-     * Only the exact value "live" selects Live. Anything else, including a
-     * missing, empty or garbled value, falls back to Test, so a broken
-     * configuration can never start taking real payments.
-     */
+    // Anything but exactly "live" is Test, so a broken config can never take real payments.
     public static function fromConfig(?string $value): self
     {
         return $value === self::Live->value ? self::Live : self::Test;
