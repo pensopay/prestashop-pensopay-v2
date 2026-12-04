@@ -16,7 +16,9 @@ declare(strict_types=1);
 namespace PensoPay\PrestaShop\Api;
 
 use PensoPay\PrestaShop\Api\Dto\Account;
+use PensoPay\PrestaShop\Api\Dto\Payment;
 use PensoPay\PrestaShop\Api\Dto\PaymentMethods;
+use PensoPay\PrestaShop\Api\Dto\Request\CreatePaymentRequest;
 use PensoPay\PrestaShop\Api\Exception\ErrorMapper;
 use PensoPay\PrestaShop\Api\Exception\PensopayException;
 use PensoPay\PrestaShop\Api\Exception\UnexpectedResponseException;
@@ -64,25 +66,117 @@ final class PensopayClient
     }
 
     /**
+     * The API has no idempotency keys, and a unique order_id makes a repeated create fail with 422.
+     *
+     * @throws PensopayException
+     */
+    public function createPayment(CreatePaymentRequest $request): Payment
+    {
+        return Payment::fromArray($this->request('POST', '/payments', $request->toArray()));
+    }
+
+    /**
+     * @throws PensopayException
+     */
+    public function getPayment(int $id): Payment
+    {
+        return Payment::fromArray($this->request('GET', self::paymentPath($id)));
+    }
+
+    /**
+     * The API only allows variables to be updated.
+     *
+     * @param array<string, string> $variables
+     *
+     * @throws PensopayException
+     */
+    public function updatePayment(int $id, array $variables): Payment
+    {
+        // Cast so an empty map is sent as {} rather than [].
+        return Payment::fromArray($this->request('PATCH', self::paymentPath($id), ['variables' => (object) $variables]));
+    }
+
+    /**
+     * @param int|null $amount minor units; null captures the full authorized amount including card fee
+     *
+     * @throws PensopayException
+     */
+    public function capturePayment(int $id, ?int $amount = null): Payment
+    {
+        return Payment::fromArray($this->request('POST', self::paymentPath($id, '/capture'), self::amountBody($amount)));
+    }
+
+    /**
+     * @param int|null $amount minor units; null refunds the full captured amount
+     *
+     * @throws PensopayException
+     */
+    public function refundPayment(int $id, ?int $amount = null): Payment
+    {
+        return Payment::fromArray($this->request('POST', self::paymentPath($id, '/refund'), self::amountBody($amount)));
+    }
+
+    /**
+     * @throws PensopayException
+     */
+    public function cancelPayment(int $id): Payment
+    {
+        return Payment::fromArray($this->request('POST', self::paymentPath($id, '/cancel')));
+    }
+
+    private static function paymentPath(int $id, string $action = ''): string
+    {
+        if ($id < 1) {
+            throw new \InvalidArgumentException('The payment ID must be a positive integer.');
+        }
+
+        return sprintf('/payments/%d%s', $id, $action);
+    }
+
+    /**
+     * @return array{amount: int}|null
+     */
+    private static function amountBody(?int $amount): ?array
+    {
+        if ($amount === null) {
+            return null;
+        }
+
+        if ($amount < 1) {
+            throw new \InvalidArgumentException('The amount must be at least 1 in minor units.');
+        }
+
+        return ['amount' => $amount];
+    }
+
+    /**
+     * @param array<string, mixed>|null $body sent as JSON; null sends no body
+     *
      * @return array<mixed>
      *
      * @throws PensopayException
      */
-    private function request(string $method, string $path): array
+    private function request(string $method, string $path, ?array $body = null): array
     {
+        $options = [
+            'auth_bearer' => $this->config->getApiKey(),
+            'headers' => [
+                'Accept' => 'application/json',
+                ApiVersion::HEADER_NAME => ApiVersion::HEADER_VERSION,
+                'User-Agent' => 'pensopay-prestashop/' . $this->moduleVersion,
+            ],
+            'timeout' => $this->config->getTimeout(),
+            'max_duration' => self::MAX_DURATION,
+            'verify_peer' => true,
+            'verify_host' => true,
+        ];
+
+        if ($body !== null) {
+            $options['json'] = $body;
+        }
+
         try {
-            $response = $this->http->request($method, $this->config->getBaseUrl() . $path, [
-                'auth_bearer' => $this->config->getApiKey(),
-                'headers' => [
-                    'Accept' => 'application/json',
-                    ApiVersion::HEADER_NAME => ApiVersion::HEADER_VERSION,
-                    'User-Agent' => 'pensopay-prestashop/' . $this->moduleVersion,
-                ],
-                'timeout' => $this->config->getTimeout(),
-                'max_duration' => self::MAX_DURATION,
-                'verify_peer' => true,
-                'verify_host' => true,
-            ]);
+            $response = $this->http->request($method, $this->config->getBaseUrl() . $path, $options);
 
             // Responses are lazy: transport errors surface here, not in request().
             $status = $response->getStatusCode();
