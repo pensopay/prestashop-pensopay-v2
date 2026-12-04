@@ -21,6 +21,7 @@ if (!defined('_PS_VERSION_')) {
 
 /**
  * Body of POST /payments. Error messages name the field, never the value.
+ * No testmode: the client sets it from the configured environment.
  */
 final class CreatePaymentRequest
 {
@@ -37,7 +38,6 @@ final class CreatePaymentRequest
         public readonly string $orderId,
         public readonly ?string $locale = null,
         public readonly ?bool $autocapture = null,
-        public readonly ?bool $testmode = null,
         public readonly ?array $methods = null,
         public readonly ?string $successUrl = null,
         public readonly ?string $cancelUrl = null,
@@ -78,9 +78,10 @@ final class CreatePaymentRequest
      */
     public function toArray(): array
     {
+        // Drops missing and empty addresses.
         $order = array_filter([
-            'billing_address' => $this->billingAddress?->isEmpty() === false ? $this->billingAddress->toArray() : null,
-            'shipping_address' => $this->shippingAddress?->isEmpty() === false ? $this->shippingAddress->toArray() : null,
+            'billing_address' => $this->billingAddress?->toArray(),
+            'shipping_address' => $this->shippingAddress?->toArray(),
         ]);
 
         return array_filter(
@@ -90,7 +91,6 @@ final class CreatePaymentRequest
                 'order_id' => $this->orderId,
                 'locale' => $this->locale,
                 'autocapture' => $this->autocapture,
-                'testmode' => $this->testmode,
                 'methods' => $this->methods ?: null,
                 'success_url' => $this->successUrl,
                 'cancel_url' => $this->cancelUrl,

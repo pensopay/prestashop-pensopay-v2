@@ -72,7 +72,10 @@ final class PensopayClient
      */
     public function createPayment(CreatePaymentRequest $request): Payment
     {
-        return Payment::fromArray($this->request('POST', '/payments', $request->toArray()));
+        // Set here, never by the caller, so a Test config can't create real payments.
+        $body = $request->toArray() + ['testmode' => $this->config->getEnvironment()->isTest()];
+
+        return Payment::fromArray($this->request('POST', '/payments', $body));
     }
 
     /**

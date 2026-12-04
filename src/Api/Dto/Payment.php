@@ -95,20 +95,29 @@ final class Payment
         );
     }
 
-    // Capture may include the card fee, per the API's capture default.
+    // Capture may include the card fee, per the API's capture default. States as in the API's allowed actions.
     public function capturableAmount(): int
     {
+        if ($this->state !== PaymentState::Authorized && $this->state !== PaymentState::Captured) {
+            return 0;
+        }
+
         return max(0, $this->amount + $this->cardFee - $this->captured);
     }
 
     public function refundableAmount(): int
     {
+        if ($this->state !== PaymentState::Captured && $this->state !== PaymentState::Refunded) {
+            return 0;
+        }
+
         return max(0, $this->captured - $this->refunded);
     }
 
+    // Independent of state: a refunded payment may have been only partly captured.
     public function isFullyCaptured(): bool
     {
-        return $this->captured > 0 && $this->capturableAmount() === 0;
+        return $this->captured > 0 && $this->captured >= $this->amount + $this->cardFee;
     }
 
     /**

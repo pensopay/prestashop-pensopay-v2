@@ -16,6 +16,7 @@ declare(strict_types=1);
 namespace PensoPay\PrestaShop\Tests\Integration;
 
 use PensoPay\PrestaShop\Api\Dto\PaymentState;
+use PensoPay\PrestaShop\Api\Dto\Request\Address;
 use PensoPay\PrestaShop\Api\Dto\Request\CreatePaymentRequest;
 use PensoPay\PrestaShop\Api\Exception\PaymentRejectedException;
 use PHPUnit\Framework\TestCase;
@@ -35,7 +36,13 @@ final class PaymentIntegrationTest extends TestCase
         // order_id must be unique per account.
         $orderId = 'ps-it-' . bin2hex(random_bytes(8));
 
-        $created = $client->createPayment(new CreatePaymentRequest(1000, 'DKK', $orderId, testmode: true));
+        // The address, sent without a basket, checks that the API accepts that combination.
+        $created = $client->createPayment(new CreatePaymentRequest(
+            1000,
+            'DKK',
+            $orderId,
+            billingAddress: new Address(name: 'Integration Test', country: 'DK', email: 'integration@example.test'),
+        ));
         self::assertSame(PaymentState::Pending, $created->state);
         self::assertSame($orderId, $created->orderId);
         self::assertStringStartsWith('https://', $created->link);

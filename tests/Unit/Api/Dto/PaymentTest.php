@@ -79,21 +79,22 @@ final class PaymentTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{int, int, int, int, bool}>
+     * @return iterable<string, array{string, int, int, int, int, bool}>
      */
     public static function amounts(): iterable
     {
-        // captured, refunded => capturable, refundable, fully captured
-        yield 'authorized' => [0, 0, 10200, 0, false];
-        yield 'partially captured' => [5000, 0, 5200, 5000, false];
-        yield 'fully captured with fee' => [10200, 0, 0, 10200, true];
-        yield 'partially refunded' => [10200, 2500, 0, 7700, true];
+        // state, captured, refunded => capturable, refundable, fully captured
+        yield 'authorized' => ['authorized', 0, 0, 10200, 0, false];
+        yield 'partially captured' => ['captured', 5000, 0, 5200, 5000, false];
+        yield 'fully captured with fee' => ['captured', 10200, 0, 0, 10200, true];
+        yield 'partly captured, then refunded' => ['refunded', 5000, 2500, 0, 2500, false];
+        yield 'canceled' => ['canceled', 0, 0, 0, 0, false];
     }
 
     #[DataProvider('amounts')]
-    public function testAmountHelpers(int $captured, int $refunded, int $capturable, int $refundable, bool $fullyCaptured): void
+    public function testAmountHelpers(string $state, int $captured, int $refunded, int $capturable, int $refundable, bool $fullyCaptured): void
     {
-        $payment = Payment::fromArray(self::data(['captured' => $captured, 'refunded' => $refunded]));
+        $payment = Payment::fromArray(self::data(['state' => $state, 'captured' => $captured, 'refunded' => $refunded]));
 
         self::assertSame($capturable, $payment->capturableAmount());
         self::assertSame($refundable, $payment->refundableAmount());

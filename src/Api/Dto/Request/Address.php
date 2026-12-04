@@ -63,11 +63,6 @@ final class Address
         return array_filter($this->fields, static fn (?string $value): bool => $value !== null);
     }
 
-    public function isEmpty(): bool
-    {
-        return $this->toArray() === [];
-    }
-
     /**
      * @return array<string, string|null>
      */

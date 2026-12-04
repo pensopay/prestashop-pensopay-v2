@@ -54,7 +54,7 @@ final class PaymentClientTest extends TestCase
     {
         yield 'create' => [
             fn (PensopayClient $c) => $c->createPayment(new CreatePaymentRequest(10050, 'DKK', 'ps-42')),
-            'POST', '/payments', '{"amount":10050,"currency":"DKK","order_id":"ps-42"}', 'payment_created.json',
+            'POST', '/payments', '{"amount":10050,"currency":"DKK","order_id":"ps-42","testmode":true}', 'payment_created.json',
         ];
         yield 'get' => [fn (PensopayClient $c) => $c->getPayment(self::ID), 'GET', '/payments/' . self::ID, '', 'payment_authorized.json'];
         yield 'update' => [
