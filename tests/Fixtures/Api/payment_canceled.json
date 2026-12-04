@@ -1,0 +1,51 @@
+{
+  "id": 1100000123,
+  "account_id": 1234567,
+  "type": "payment",
+  "state": "canceled",
+  "amount": 10050,
+  "captured": 0,
+  "refunded": 0,
+  "card_fee": 150,
+  "currency": "DKK",
+  "order_id": "ps-42",
+  "reference": "PP-1100000123",
+  "locale": "da_DK",
+  "autocapture": false,
+  "testmode": true,
+  "version": 1,
+  "methods": [
+    "card"
+  ],
+  "link": "https://pay.pensopay.com/9b2f6a7e-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+  "link_uuid": "9b2f6a7e-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+  "success_url": "https://shop.example.test/success",
+  "cancel_url": "https://shop.example.test/cancel",
+  "callback_url": "https://shop.example.test/callback",
+  "facilitator": "pensopay",
+  "acquirer": "clearhaus",
+  "order": {
+    "billing_address": {
+      "name": "Jane Doe",
+      "address": "Testvej 1",
+      "city": "Aarhus",
+      "zipcode": "8000",
+      "country": "DK",
+      "email": "jane@example.test"
+    }
+  },
+  "variables": {
+    "ps_order_id": "42",
+    "ps_order_reference": "XKBKNABJK"
+  },
+  "payment_details": {
+    "method": "card",
+    "brand": "visa",
+    "last4": "0008",
+    "exp_month": 12,
+    "exp_year": 2030,
+    "is_3d_secure": true
+  },
+  "created_at": "2026-12-04T10:00:00Z",
+  "updated_at": "2026-12-04T12:00:00Z"
+}

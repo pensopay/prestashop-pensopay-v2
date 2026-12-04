@@ -20,9 +20,13 @@ use PensoPay\PrestaShop\Api\Environment;
 use PensoPay\PrestaShop\Api\Exception\AuthenticationException;
 use PensoPay\PrestaShop\Api\Exception\ErrorMapper;
 use PensoPay\PrestaShop\Api\Exception\NetworkException;
+use PensoPay\PrestaShop\Api\Exception\NotFoundException;
+use PensoPay\PrestaShop\Api\Exception\PaymentRejectedException;
 use PensoPay\PrestaShop\Api\Exception\PensopayException;
 use PensoPay\PrestaShop\Api\Exception\PermissionException;
+use PensoPay\PrestaShop\Api\Exception\RateLimitException;
 use PensoPay\PrestaShop\Api\Exception\UnexpectedResponseException;
+use PensoPay\PrestaShop\Api\Exception\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Exception\TransportException;
@@ -45,7 +49,10 @@ final class ErrorMapperTest extends TestCase
     {
         yield '401' => [401, AuthenticationException::class];
         yield '403' => [403, PermissionException::class];
-        yield '404' => [404, UnexpectedResponseException::class];
+        yield '400' => [400, UnexpectedResponseException::class];
+        yield '404' => [404, NotFoundException::class];
+        yield '422' => [422, PaymentRejectedException::class];
+        yield '429' => [429, RateLimitException::class];
         yield '500' => [500, UnexpectedResponseException::class];
     }
 
@@ -87,6 +94,53 @@ final class ErrorMapperTest extends TestCase
 
         self::assertStringStartsWith('Token **** revoked a', $message);
         self::assertSame(503, strlen($message));
+    }
+
+    public function testRejectionShowsApiReason(): void
+    {
+        $e = ErrorMapper::fromResponse(422, '{"message":"Invalid payment state for capture"}', $this->config);
+
+        self::assertNotInstanceOf(ValidationException::class, $e);
+        self::assertSame('pensopay rejected the request: Invalid payment state for capture', $e->getMessage());
+    }
+
+    public function testValidationErrorsAreCleanedAndCapped(): void
+    {
+        $errors = ['amount' => ['property "amount" is missing'], 'order_id' => ['key ' . self::API_KEY . "\nused", 42]];
+        for ($i = 0; $i < 30; ++$i) {
+            $errors['field' . $i] = ['bad'];
+        }
+        $body = (string) json_encode(['message' => 'Validation failed', 'errors' => $errors]);
+
+        $e = ErrorMapper::fromResponse(422, $body, $this->config);
+
+        self::assertInstanceOf(ValidationException::class, $e);
+        self::assertStringStartsWith('pensopay rejected the request: Validation failed (fields: amount, order_id, field0', $e->getMessage());
+        self::assertSame(['property "amount" is missing'], $e->getFieldErrors()['amount']);
+        self::assertSame(['key **** used'], $e->getFieldErrors()['order_id']);
+        self::assertCount(20, $e->getFieldErrors());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, list<string>>, int|null}>
+     */
+    public static function retryAfterHeaders(): iterable
+    {
+        yield 'seconds' => [['retry-after' => ['30']], 30];
+        yield 'http date' => [['retry-after' => ['Wed, 21 Oct 2026 07:28:00 GMT']], null];
+        yield 'missing' => [[], null];
+    }
+
+    /**
+     * @param array<string, list<string>> $headers
+     */
+    #[DataProvider('retryAfterHeaders')]
+    public function testReadsRetryAfterSeconds(array $headers, ?int $expected): void
+    {
+        $e = ErrorMapper::fromResponse(429, '', $this->config, $headers);
+
+        self::assertInstanceOf(RateLimitException::class, $e);
+        self::assertSame($expected, $e->getRetryAfter());
     }
 
     public function testMapsTransportFailureWithoutChainingIt(): void

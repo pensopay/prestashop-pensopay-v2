@@ -21,6 +21,8 @@ if (!defined('_PS_VERSION_')) {
 
 /**
  * No response received (timeout, DNS, TLS, connection). Safe to retry reads.
+ * A write (create, capture, refund, cancel) may already have run: call getPayment() before trying again.
+ * The API has no idempotency keys, so the client never retries on its own.
  */
 class NetworkException extends PensopayException
 {

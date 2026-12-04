@@ -182,7 +182,7 @@ final class PensopayClient
             $status = $response->getStatusCode();
 
             if ($status < 200 || $status >= 300) {
-                throw ErrorMapper::fromResponse($status, $response->getContent(false), $this->config);
+                throw ErrorMapper::fromResponse($status, $response->getContent(false), $this->config, $response->getHeaders(false));
             }
 
             return $response->toArray(false);

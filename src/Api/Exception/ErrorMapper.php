@@ -31,9 +31,17 @@ final class ErrorMapper
     // Stops a large or hostile body from flooding logs.
     private const MAX_API_MESSAGE_LENGTH = 500;
 
-    public static function fromResponse(int $status, string $body, ClientConfig $config): PensopayException
+    // Bounds what a 422 with many errors can put in memory and logs.
+    private const MAX_FIELD_ERRORS = 20;
+    private const MAX_MESSAGES_PER_FIELD = 5;
+
+    /**
+     * @param array<string, array<string>> $headers lowercase names, as Symfony's getHeaders() returns them
+     */
+    public static function fromResponse(int $status, string $body, ClientConfig $config, array $headers = []): PensopayException
     {
-        $apiMessage = self::extractApiMessage($body, $config);
+        $data = self::decode($body);
+        $apiMessage = is_string($data['message'] ?? null) ? self::clean($data['message'], $config) : null;
 
         switch ($status) {
             case 401:
@@ -47,6 +55,35 @@ final class ErrorMapper
                     'The API key does not have permission for this request (HTTP 403). Check the key\'s permissions in the pensopay app.',
                     $status,
                     $apiMessage
+                );
+            case 404:
+                return new NotFoundException(
+                    'pensopay could not find the payment (HTTP 404). It may belong to another pensopay account.',
+                    $status,
+                    $apiMessage
+                );
+            case 422:
+                $message = $apiMessage !== null
+                    ? 'pensopay rejected the request: ' . $apiMessage
+                    : 'pensopay rejected the request (HTTP 422).';
+
+                $fieldErrors = self::extractFieldErrors($data, $config);
+                if ($fieldErrors !== []) {
+                    return new ValidationException(
+                        sprintf('%s (fields: %s)', $message, implode(', ', array_keys($fieldErrors))),
+                        $status,
+                        $apiMessage,
+                        $fieldErrors
+                    );
+                }
+
+                return new PaymentRejectedException($message, $status, $apiMessage);
+            case 429:
+                return new RateLimitException(
+                    'Too many requests to pensopay (HTTP 429). Try again shortly.',
+                    $status,
+                    $apiMessage,
+                    self::retryAfter($headers)
                 );
             default:
                 return new UnexpectedResponseException(
@@ -71,25 +108,78 @@ final class ErrorMapper
         );
     }
 
-    private static function extractApiMessage(string $body, ClientConfig $config): ?string
+    /**
+     * @return array<mixed>
+     */
+    private static function decode(string $body): array
     {
         if ($body === '') {
-            return null;
+            return [];
         }
 
         try {
             $data = json_decode($body, true, 32, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             // For example a proxy's HTML error page, which must not end up in a message.
-            return null;
+            return [];
         }
 
-        if (!is_array($data) || !isset($data['message']) || !is_string($data['message'])) {
-            return null;
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return array<string, list<string>>
+     */
+    private static function extractFieldErrors(array $data, ClientConfig $config): array
+    {
+        if (!isset($data['errors']) || !is_array($data['errors'])) {
+            return [];
         }
 
+        $fieldErrors = [];
+        foreach ($data['errors'] as $field => $messages) {
+            if (count($fieldErrors) >= self::MAX_FIELD_ERRORS) {
+                break;
+            }
+
+            $field = self::clean((string) $field, $config);
+            if ($field === null || !is_array($messages)) {
+                continue;
+            }
+
+            $cleaned = [];
+            foreach (array_slice(array_filter($messages, 'is_string'), 0, self::MAX_MESSAGES_PER_FIELD) as $message) {
+                $message = self::clean($message, $config);
+                if ($message !== null) {
+                    $cleaned[] = $message;
+                }
+            }
+
+            if ($cleaned !== []) {
+                $fieldErrors[$field] = $cleaned;
+            }
+        }
+
+        return $fieldErrors;
+    }
+
+    /**
+     * @param array<string, array<string>> $headers
+     */
+    private static function retryAfter(array $headers): ?int
+    {
+        $value = trim($headers['retry-after'][0] ?? '');
+
+        // pensopay documents seconds. The HTTP-date form gives null rather than a guess.
+        return ctype_digit($value) ? (int) $value : null;
+    }
+
+    private static function clean(string $text, ClientConfig $config): ?string
+    {
         // Before truncating, so a cut can't leave part of the key.
-        $message = $config->redact($data['message']);
+        $message = $config->redact($text);
 
         // Control characters could break log lines.
         $message = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $message));
