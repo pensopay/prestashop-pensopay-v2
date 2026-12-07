@@ -24,7 +24,15 @@ final class ClientFactoryTest extends TestCase
     {
         $module = (string) file_get_contents(dirname(__DIR__, 3) . '/pensopay.php');
 
-        foreach ([ClientFactory::CONFIG_API_KEY, ClientFactory::CONFIG_ENVIRONMENT, ClientFactory::CONFIG_API_BASE_URL] as $key) {
+        $keys = [
+            ClientFactory::CONFIG_API_KEY,
+            ClientFactory::CONFIG_ENVIRONMENT,
+            ClientFactory::CONFIG_API_BASE_URL,
+            ClientFactory::CONFIG_PRIVATE_KEY,
+            ClientFactory::CONFIG_LOG_LEVEL,
+        ];
+
+        foreach ($keys as $key) {
             self::assertStringContainsString("'" . $key . "'", $module);
         }
     }

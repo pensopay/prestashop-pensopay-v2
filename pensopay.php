@@ -39,6 +39,8 @@ class Pensopay extends PaymentModule
     private const CONFIG_ENVIRONMENT = 'PENSOPAY_ENVIRONMENT';
     // Internal override (staging). Not shown in the settings form.
     private const CONFIG_API_BASE_URL = 'PENSOPAY_API_BASE_URL';
+    private const CONFIG_PRIVATE_KEY = 'PENSOPAY_PRIVATE_KEY';
+    private const CONFIG_LOG_LEVEL = 'PENSOPAY_LOG_LEVEL';
 
     /**
      * Hooks registered on install.
@@ -88,7 +90,8 @@ class Pensopay extends PaymentModule
 
         return parent::install()
             && $this->registerHook(self::HOOKS)
-            && Configuration::updateValue(self::CONFIG_ENVIRONMENT, 'test');
+            && Configuration::updateValue(self::CONFIG_ENVIRONMENT, 'test')
+            && Configuration::updateValue(self::CONFIG_LOG_LEVEL, 'error');
     }
 
     /**
@@ -184,7 +187,13 @@ class Pensopay extends PaymentModule
      */
     private static function getConfigurationKeys(): array
     {
-        return [self::CONFIG_API_KEY, self::CONFIG_ENVIRONMENT, self::CONFIG_API_BASE_URL];
+        return [
+            self::CONFIG_API_KEY,
+            self::CONFIG_ENVIRONMENT,
+            self::CONFIG_API_BASE_URL,
+            self::CONFIG_PRIVATE_KEY,
+            self::CONFIG_LOG_LEVEL,
+        ];
     }
 
     private static function isPhpVersionSupported(): bool

@@ -22,9 +22,13 @@ use PensoPay\PrestaShop\Api\Dto\Request\CreatePaymentRequest;
 use PensoPay\PrestaShop\Api\Exception\ErrorMapper;
 use PensoPay\PrestaShop\Api\Exception\PensopayException;
 use PensoPay\PrestaShop\Api\Exception\UnexpectedResponseException;
+use PensoPay\PrestaShop\Api\Log\ApiLogger;
+use PensoPay\PrestaShop\Api\Log\LogMasker;
+use PensoPay\PrestaShop\Api\Log\NullLogger;
 use Symfony\Contracts\HttpClient\Exception\DecodingExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 if (!defined('_PS_VERSION_')) {
     exit;
@@ -37,11 +41,15 @@ final class PensopayClient
 {
     private const MAX_DURATION = 30.0;
 
+    private readonly LogMasker $masker;
+
     public function __construct(
         private readonly ClientConfig $config,
         private readonly HttpClientInterface $http,
         private readonly string $moduleVersion = 'dev',
+        private readonly ApiLogger $logger = new NullLogger(),
     ) {
+        $this->masker = new LogMasker($config);
     }
 
     public function getEnvironment(): Environment
@@ -54,7 +62,7 @@ final class PensopayClient
      */
     public function getAccount(): Account
     {
-        return Account::fromArray($this->request('GET', '/account'));
+        return $this->request('GET', '/account', Account::fromArray(...));
     }
 
     /**
@@ -62,7 +70,7 @@ final class PensopayClient
      */
     public function getMethods(): PaymentMethods
     {
-        return PaymentMethods::fromArray($this->request('GET', '/methods'));
+        return $this->request('GET', '/methods', PaymentMethods::fromArray(...));
     }
 
     /**
@@ -75,7 +83,7 @@ final class PensopayClient
         // Set here, never by the caller, so a Test config can't create real payments.
         $body = $request->toArray() + ['testmode' => $this->config->getEnvironment()->isTest()];
 
-        return Payment::fromArray($this->request('POST', '/payments', $body));
+        return $this->request('POST', '/payments', Payment::fromArray(...), $body);
     }
 
     /**
@@ -83,7 +91,7 @@ final class PensopayClient
      */
     public function getPayment(int $id): Payment
     {
-        return Payment::fromArray($this->request('GET', self::paymentPath($id)));
+        return $this->request('GET', self::paymentPath($id), Payment::fromArray(...));
     }
 
     /**
@@ -96,7 +104,7 @@ final class PensopayClient
     public function updatePayment(int $id, array $variables): Payment
     {
         // Cast so an empty map is sent as {} rather than [].
-        return Payment::fromArray($this->request('PATCH', self::paymentPath($id), ['variables' => (object) $variables]));
+        return $this->request('PATCH', self::paymentPath($id), Payment::fromArray(...), ['variables' => (object) $variables]);
     }
 
     /**
@@ -106,7 +114,7 @@ final class PensopayClient
      */
     public function capturePayment(int $id, ?int $amount = null): Payment
     {
-        return Payment::fromArray($this->request('POST', self::paymentPath($id, '/capture'), self::amountBody($amount)));
+        return $this->request('POST', self::paymentPath($id, '/capture'), Payment::fromArray(...), self::amountBody($amount));
     }
 
     /**
@@ -116,7 +124,7 @@ final class PensopayClient
      */
     public function refundPayment(int $id, ?int $amount = null): Payment
     {
-        return Payment::fromArray($this->request('POST', self::paymentPath($id, '/refund'), self::amountBody($amount)));
+        return $this->request('POST', self::paymentPath($id, '/refund'), Payment::fromArray(...), self::amountBody($amount));
     }
 
     /**
@@ -124,7 +132,7 @@ final class PensopayClient
      */
     public function cancelPayment(int $id): Payment
     {
-        return Payment::fromArray($this->request('POST', self::paymentPath($id, '/cancel')));
+        return $this->request('POST', self::paymentPath($id, '/cancel'), Payment::fromArray(...));
     }
 
     private static function paymentPath(int $id, string $action = ''): string
@@ -153,13 +161,81 @@ final class PensopayClient
     }
 
     /**
+     * Logs every failure, and every request when debug is on. Parsing runs here so its errors are logged too.
+     *
+     * @template T
+     *
+     * @param \Closure(array<mixed>): T $parse
      * @param array<string, mixed>|null $body sent as JSON; null sends no body
+     *
+     * @return T
+     *
+     * @throws PensopayException
+     */
+    private function request(string $method, string $path, \Closure $parse, ?array $body = null): mixed
+    {
+        $start = hrtime(true);
+        $status = null;
+        $response = null;
+
+        try {
+            $result = $parse($this->send($method, $path, $body, $status, $response));
+        } catch (PensopayException $e) {
+            $this->logger->error(
+                'pensopay API request failed',
+                $this->logContext($method, $path, $start, $status, $body, $response)
+                    + ['exception' => (new \ReflectionClass($e))->getShortName(), 'error' => $e->getMessage()]
+            );
+
+            throw $e;
+        }
+
+        if ($this->logger->isDebug()) {
+            $this->logger->debug('pensopay API request', $this->logContext($method, $path, $start, $status, $body, $response));
+        }
+
+        return $result;
+    }
+
+    /**
+     * Never log $options: they hold the API key.
+     *
+     * @param array<string, mixed>|null $body
+     *
+     * @return array<string, mixed>
+     */
+    private function logContext(string $method, string $path, int $start, ?int $status, ?array $body, ?ResponseInterface $response): array
+    {
+        $context = [
+            'method' => $method,
+            'path' => $path,
+            'status' => $status,
+            'duration_ms' => round((hrtime(true) - $start) / 1e6, 1),
+        ];
+
+        if ($this->logger->isDebug()) {
+            $context['request_body'] = $body === null ? null : $this->masker->body((string) json_encode($body));
+            try {
+                $context['response_body'] = $response === null ? null : $this->masker->body($response->getContent(false));
+            } catch (TransportExceptionInterface) {
+                $context['response_body'] = null;
+            }
+        }
+
+        return $context;
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     *
+     * @param-out int|null $status
+     * @param-out ResponseInterface|null $response
      *
      * @return array<mixed>
      *
      * @throws PensopayException
      */
-    private function request(string $method, string $path, ?array $body = null): array
+    private function send(string $method, string $path, ?array $body, ?int &$status, ?ResponseInterface &$response): array
     {
         $options = [
             'auth_bearer' => $this->config->getApiKey(),
@@ -190,7 +266,7 @@ final class PensopayClient
 
             return $response->toArray(false);
         } catch (DecodingExceptionInterface) {
-            throw UnexpectedResponseException::invalidBody('The body is not a JSON object.', $status ?? null);
+            throw UnexpectedResponseException::invalidBody('The body is not a JSON object.', $status);
         } catch (TransportExceptionInterface $e) {
             throw ErrorMapper::fromTransport($e, $this->config);
         }

@@ -134,6 +134,11 @@ install_and_check() {
   env="$(sql "SELECT value FROM ps_configuration WHERE name = 'PENSOPAY_ENVIRONMENT'")"
   [ "$env" = "test" ] || fail "after install, expected PENSOPAY_ENVIRONMENT = test, got '${env}'"
   echo "OK: $MODULE starts in the test environment."
+
+  local log_level
+  log_level="$(sql "SELECT value FROM ps_configuration WHERE name = 'PENSOPAY_LOG_LEVEL'")"
+  [ "$log_level" = "error" ] || fail "after install, expected PENSOPAY_LOG_LEVEL = error, got '${log_level}'"
+  echo "OK: $MODULE starts with error-only logging."
 }
 
 uninstall_and_check() {

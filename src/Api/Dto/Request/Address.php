@@ -26,6 +26,9 @@ if (!defined('_PS_VERSION_')) {
  */
 final class Address
 {
+    // Every field except country identifies the customer.
+    public const PERSONAL_FIELDS = ['name', 'address', 'city', 'zipcode', 'email', 'mobile_number', 'phone_number'];
+
     /** @var array<string, string|null> */
     private readonly array $fields;
 
@@ -70,7 +73,7 @@ final class Address
     {
         $masked = [];
         foreach ($this->fields as $field => $value) {
-            $masked[$field] = $field === 'country' || $value === null ? $value : SecretMask::MASK;
+            $masked[$field] = in_array($field, self::PERSONAL_FIELDS, true) && $value !== null ? SecretMask::MASK : $value;
         }
 
         return $masked;

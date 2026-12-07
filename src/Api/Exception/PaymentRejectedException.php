@@ -20,7 +20,8 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * HTTP 422: the API refused the request, e.g. a wrong state or an amount above what is authorized.
+ * HTTP 422 without field errors: the API refused the request, e.g. an invalid payment state
+ * (capture on a cancelled payment) or an amount above what is authorized.
  * The API has no error codes, so the message carries the API's own reason.
  */
 class PaymentRejectedException extends PensopayException

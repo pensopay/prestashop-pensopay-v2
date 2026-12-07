@@ -15,9 +15,13 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\PrestaShop;
 
+use PensoPay\PrestaShop\Api\Callback\SignatureVerifier;
 use PensoPay\PrestaShop\Api\ClientConfig;
 use PensoPay\PrestaShop\Api\Environment;
 use PensoPay\PrestaShop\Api\Exception\ConfigurationException;
+use PensoPay\PrestaShop\Api\Log\ApiLogger;
+use PensoPay\PrestaShop\Api\Log\FileLogger;
+use PensoPay\PrestaShop\Api\Log\LogLevel;
 use PensoPay\PrestaShop\Api\PensopayClient;
 use Symfony\Component\HttpClient\HttpClient;
 
@@ -31,6 +35,8 @@ final class ClientFactory
     public const CONFIG_API_KEY = 'PENSOPAY_API_KEY';
     public const CONFIG_ENVIRONMENT = 'PENSOPAY_ENVIRONMENT';
     public const CONFIG_API_BASE_URL = 'PENSOPAY_API_BASE_URL';
+    public const CONFIG_PRIVATE_KEY = 'PENSOPAY_PRIVATE_KEY';
+    public const CONFIG_LOG_LEVEL = 'PENSOPAY_LOG_LEVEL';
 
     /**
      * @throws ConfigurationException
@@ -43,7 +49,18 @@ final class ClientFactory
             self::get(self::CONFIG_API_BASE_URL)
         );
 
-        return new PensopayClient($config, HttpClient::create(), $moduleVersion);
+        return new PensopayClient($config, HttpClient::create(), $moduleVersion, self::createLogger());
+    }
+
+    // var/ is denied by PrestaShop's own var/.htaccess.
+    public static function createLogger(): ApiLogger
+    {
+        return new FileLogger(_PS_ROOT_DIR_ . '/var/logs', LogLevel::fromConfig(self::get(self::CONFIG_LOG_LEVEL)));
+    }
+
+    public static function createSignatureVerifier(): SignatureVerifier
+    {
+        return new SignatureVerifier((string) self::get(self::CONFIG_PRIVATE_KEY));
     }
 
     private static function get(string $key): ?string
