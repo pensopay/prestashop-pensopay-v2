@@ -1,0 +1,53 @@
+<?php
+/**
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Academic Free License version 3.0
+ * that is bundled with this package in the file LICENSE.
+ * It is also available through the world-wide-web at this URL:
+ * https://opensource.org/licenses/AFL-3.0
+ *
+ * @author    Pensopay <support@pensopay.com>
+ * @copyright Since 2026 Pensopay
+ * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
+ */
+declare(strict_types=1);
+
+namespace PensoPay\PrestaShop\Tests\Unit\Service\Checkout;
+
+use PensoPay\PrestaShop\Service\Checkout\MethodCatalog;
+use PHPUnit\Framework\TestCase;
+
+final class MethodCatalogTest extends TestCase
+{
+    // pensopay.php can't load src/ on old PHP, so it keeps its own copy of the list.
+    public function testDefaultEnabledMethodsMatchModuleFile(): void
+    {
+        $module = (string) file_get_contents(dirname(__DIR__, 4) . '/pensopay.php');
+        $expected = "DEFAULT_ENABLED_METHODS = ['" . implode("', '", MethodCatalog::methods()) . "'];";
+
+        self::assertStringContainsString($expected, $module);
+    }
+
+    public function testUnknownMethodIsRejected(): void
+    {
+        self::assertFalse(MethodCatalog::has('klarna'));
+        self::assertFalse(MethodCatalog::has('Card'));
+
+        $this->expectException(\InvalidArgumentException::class);
+        MethodCatalog::logos('klarna');
+    }
+
+    // A missing file would show a broken image at checkout.
+    public function testEveryLogoExists(): void
+    {
+        $dir = dirname(__DIR__, 4) . '/views/img/methods/';
+
+        foreach (MethodCatalog::methods() as $method) {
+            self::assertNotEmpty(MethodCatalog::logos($method), "{$method} has no logos");
+            foreach (MethodCatalog::logos($method) as $logo) {
+                self::assertFileExists($dir . $logo, "Logo for {$method}");
+            }
+        }
+    }
+}

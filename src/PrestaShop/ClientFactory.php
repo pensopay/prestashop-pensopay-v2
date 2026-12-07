@@ -37,6 +37,11 @@ final class ClientFactory
     public const CONFIG_API_BASE_URL = 'PENSOPAY_API_BASE_URL';
     public const CONFIG_PRIVATE_KEY = 'PENSOPAY_PRIVATE_KEY';
     public const CONFIG_LOG_LEVEL = 'PENSOPAY_LOG_LEVEL';
+    public const CONFIG_ENABLED_METHODS = 'PENSOPAY_ENABLED_METHODS';
+    public const CONFIG_CTA_TEXT = 'PENSOPAY_CTA_TEXT';
+    public const CONFIG_MIN_AMOUNT = 'PENSOPAY_MIN_AMOUNT';
+    public const CONFIG_MAX_AMOUNT = 'PENSOPAY_MAX_AMOUNT';
+    public const CONFIG_METHODS_CACHE = 'PENSOPAY_METHODS_CACHE';
 
     /**
      * @throws ConfigurationException

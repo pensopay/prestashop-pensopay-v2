@@ -30,6 +30,11 @@ final class ClientFactoryTest extends TestCase
             ClientFactory::CONFIG_API_BASE_URL,
             ClientFactory::CONFIG_PRIVATE_KEY,
             ClientFactory::CONFIG_LOG_LEVEL,
+            ClientFactory::CONFIG_ENABLED_METHODS,
+            ClientFactory::CONFIG_CTA_TEXT,
+            ClientFactory::CONFIG_MIN_AMOUNT,
+            ClientFactory::CONFIG_MAX_AMOUNT,
+            ClientFactory::CONFIG_METHODS_CACHE,
         ];
 
         foreach ($keys as $key) {

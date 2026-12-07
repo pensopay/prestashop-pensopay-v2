@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="pensopay.php" source-language="en-US" target-language="da-DK" datatype="plaintext">
+    <body>
+      <trans-unit id="330981a163e3a6d5315fece493f31524">
+        <source>Pensopay Payments</source>
+        <target>Pensopay Betalinger</target>
+      </trans-unit>
+      <trans-unit id="facc5be38a227aba89646870cb9afec1">
+        <source>Accept online payments with Pensopay.</source>
+        <target>Modtag onlinebetalinger med Pensopay.</target>
+      </trans-unit>
+      <trans-unit id="7e65bf5d749dd8b33ccd6d346f12462f">
+        <source>This module requires PHP %required% or higher. Your server runs PHP %current%.</source>
+        <target>Dette modul kræver PHP %required% eller nyere. Din server kører PHP %current%.</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

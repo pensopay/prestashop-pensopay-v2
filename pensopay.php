@@ -41,6 +41,14 @@ class Pensopay extends PaymentModule
     private const CONFIG_API_BASE_URL = 'PENSOPAY_API_BASE_URL';
     private const CONFIG_PRIVATE_KEY = 'PENSOPAY_PRIVATE_KEY';
     private const CONFIG_LOG_LEVEL = 'PENSOPAY_LOG_LEVEL';
+    private const CONFIG_ENABLED_METHODS = 'PENSOPAY_ENABLED_METHODS';
+    private const CONFIG_CTA_TEXT = 'PENSOPAY_CTA_TEXT';
+    private const CONFIG_MIN_AMOUNT = 'PENSOPAY_MIN_AMOUNT';
+    private const CONFIG_MAX_AMOUNT = 'PENSOPAY_MAX_AMOUNT';
+    private const CONFIG_METHODS_CACHE = 'PENSOPAY_METHODS_CACHE';
+
+    // Literal copy of MethodCatalog's methods, since src/ can't be loaded here on old PHP. MethodCatalogTest checks it.
+    private const DEFAULT_ENABLED_METHODS = ['card', 'mobilepay', 'anyday'];
 
     /**
      * Hooks registered on install.
@@ -62,6 +70,9 @@ class Pensopay extends PaymentModule
         $this->need_instance = 0;
         $this->ps_versions_compliancy = ['min' => '8.1.0', 'max' => _PS_VERSION_];
         $this->bootstrap = true;
+        // Shows currency checkboxes in Payment > Preferences; core then filters paymentOptions by them.
+        $this->currencies = true;
+        $this->currencies_mode = 'checkbox';
 
         parent::__construct();
 
@@ -91,7 +102,8 @@ class Pensopay extends PaymentModule
         return parent::install()
             && $this->registerHook(self::HOOKS)
             && Configuration::updateValue(self::CONFIG_ENVIRONMENT, 'test')
-            && Configuration::updateValue(self::CONFIG_LOG_LEVEL, 'error');
+            && Configuration::updateValue(self::CONFIG_LOG_LEVEL, 'error')
+            && Configuration::updateValue(self::CONFIG_ENABLED_METHODS, json_encode(self::DEFAULT_ENABLED_METHODS));
     }
 
     /**
@@ -193,6 +205,11 @@ class Pensopay extends PaymentModule
             self::CONFIG_API_BASE_URL,
             self::CONFIG_PRIVATE_KEY,
             self::CONFIG_LOG_LEVEL,
+            self::CONFIG_ENABLED_METHODS,
+            self::CONFIG_CTA_TEXT,
+            self::CONFIG_MIN_AMOUNT,
+            self::CONFIG_MAX_AMOUNT,
+            self::CONFIG_METHODS_CACHE,
         ];
     }
 
