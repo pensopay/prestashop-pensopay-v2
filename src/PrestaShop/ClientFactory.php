@@ -23,6 +23,7 @@ use PensoPay\PrestaShop\Api\Log\ApiLogger;
 use PensoPay\PrestaShop\Api\Log\FileLogger;
 use PensoPay\PrestaShop\Api\Log\LogLevel;
 use PensoPay\PrestaShop\Api\PensopayClient;
+use PensoPay\PrestaShop\Service\AvailableMethodsCache;
 use Symfony\Component\HttpClient\HttpClient;
 
 if (!defined('_PS_VERSION_')) {
@@ -41,7 +42,7 @@ final class ClientFactory
     public const CONFIG_CTA_TEXT = 'PENSOPAY_CTA_TEXT';
     public const CONFIG_MIN_AMOUNT = 'PENSOPAY_MIN_AMOUNT';
     public const CONFIG_MAX_AMOUNT = 'PENSOPAY_MAX_AMOUNT';
-    public const CONFIG_METHODS_CACHE = 'PENSOPAY_METHODS_CACHE';
+    public const CONFIG_METHODS_CACHE = AvailableMethodsCache::CONFIG_KEY;
 
     /**
      * @throws ConfigurationException
@@ -61,6 +62,21 @@ final class ClientFactory
     public static function createLogger(): ApiLogger
     {
         return new FileLogger(_PS_ROOT_DIR_ . '/var/logs', LogLevel::fromConfig(self::get(self::CONFIG_LOG_LEVEL)));
+    }
+
+    /**
+     * @throws ConfigurationException
+     */
+    public static function createMethodsCache(string $moduleVersion): AvailableMethodsCache
+    {
+        // A changed key, environment or base URL is a different account, so the old entry is ignored.
+        $account = hash('sha256', implode("\n", [
+            (string) self::get(self::CONFIG_API_KEY),
+            (string) self::get(self::CONFIG_ENVIRONMENT),
+            (string) self::get(self::CONFIG_API_BASE_URL),
+        ]));
+
+        return new AvailableMethodsCache(self::create($moduleVersion), new ConfigurationStore(), self::createLogger(), $account);
     }
 
     public static function createSignatureVerifier(): SignatureVerifier
