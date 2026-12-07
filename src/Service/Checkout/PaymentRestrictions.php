@@ -27,13 +27,17 @@ if (!defined('_PS_VERSION_')) {
 final class PaymentRestrictions
 {
     /**
+     * @param \Closure(): PaymentMethods $available called only when every gate passes
+     *
      * @return list<string> methods to show, in catalog order; empty when pensopay should not be offered
      */
-    public function allowedMethods(CheckoutContext $context, PaymentMethods $available): array
+    public function allowedMethods(CheckoutContext $context, \Closure $available): array
     {
         if (!$this->isCheckoutAllowed($context)) {
             return [];
         }
+
+        $available = $available();
 
         return array_values(array_filter(
             MethodCatalog::methods(),

@@ -1,14 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
-  <file original="pensopay.php" source-language="en-US" target-language="da-DK" datatype="plaintext">
-    <body>
-      <trans-unit id="9771f24af11a5a907d0c9d77946c9a72">
-        <source>Pay with Pensopay</source>
-        <target>Betal med Pensopay</target>
-      </trans-unit>
-    </body>
-  </file>
-  <file original="src/Service/Checkout/MethodCatalog.php" source-language="en-US" target-language="da-DK" datatype="plaintext">
+  <file original="src/PrestaShop/PaymentOptionsProvider.php" source-language="en-US" target-language="da-DK" datatype="plaintext">
     <body>
       <trans-unit id="cc21116ce900f38c0691823ab193b9a3">
         <source>Pay by card</source>

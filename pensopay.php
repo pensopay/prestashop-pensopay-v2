@@ -11,6 +11,7 @@
  * @copyright Since 2026 Pensopay
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  */
+use PensoPay\PrestaShop\PrestaShop\PaymentOptionsProvider;
 use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
 
 if (!defined('_PS_VERSION_')) {
@@ -126,8 +127,7 @@ class Pensopay extends PaymentModule
      */
     public function hookPaymentOptions(array $params): array
     {
-        // Without an API key no payment can be created, so the option is not offered.
-        if (!self::isPhpVersionSupported() || !$this->active || !Configuration::get(self::CONFIG_API_KEY)) {
+        if (!self::isPhpVersionSupported()) {
             return [];
         }
 
@@ -136,16 +136,12 @@ class Pensopay extends PaymentModule
         /** @var Context|null $context */
         $context = $this->context;
         $link = $context instanceof Context ? $context->link : null;
-        if ($link === null) {
+        $cart = $params['cart'] ?? null;
+        if ($link === null || !$cart instanceof Cart) {
             return [];
         }
 
-        $option = new PaymentOption();
-        $option->setModuleName((string) $this->name)
-            ->setCallToActionText($this->trans('Pay with Pensopay', [], 'Modules.Pensopay.Shop'))
-            ->setAction($link->getModuleLink((string) $this->name, 'payment', [], true));
-
-        return [$option];
+        return (new PaymentOptionsProvider($this, $context))->getOptions($cart, $link);
     }
 
     /**

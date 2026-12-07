@@ -38,6 +38,17 @@ final class MethodCatalogTest extends TestCase
         MethodCatalog::logos('klarna');
     }
 
+    // The translation extractor only finds literal strings, so the provider must spell out each default CTA.
+    public function testProviderTranslatesEveryDefaultCta(): void
+    {
+        $provider = (string) file_get_contents(dirname(__DIR__, 4) . '/src/PrestaShop/PaymentOptionsProvider.php');
+
+        foreach (MethodCatalog::methods() as $method) {
+            $call = "'{$method}' => \$translator->trans('" . MethodCatalog::defaultCta($method) . "', [], 'Modules.Pensopay.Shop')";
+            self::assertStringContainsString($call, $provider);
+        }
+    }
+
     // A missing file would show a broken image at checkout.
     public function testEveryLogoExists(): void
     {

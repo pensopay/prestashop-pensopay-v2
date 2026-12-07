@@ -58,9 +58,11 @@ final class PaymentRestrictionsTest extends TestCase
      * @param array<string, mixed> $overrides
      */
     #[DataProvider('closedGates')]
-    public function testClosedGateHidesEveryMethod(array $overrides): void
+    public function testClosedGateHidesEveryMethodWithoutFetchingThem(array $overrides): void
     {
-        self::assertSame([], self::allowed(self::context($overrides), ['card', 'mobilepay', 'anyday']));
+        $fetch = static fn (): PaymentMethods => throw new \LogicException('Methods fetched although a gate is closed.');
+
+        self::assertSame([], (new PaymentRestrictions())->allowedMethods(self::context($overrides), $fetch));
     }
 
     public function testTotalOnTheLimitsIsAllowed(): void
@@ -95,6 +97,6 @@ final class PaymentRestrictionsTest extends TestCase
      */
     private static function allowed(CheckoutContext $context, array $available): array
     {
-        return (new PaymentRestrictions())->allowedMethods($context, PaymentMethods::fromArray(['methods' => $available]));
+        return (new PaymentRestrictions())->allowedMethods($context, static fn (): PaymentMethods => PaymentMethods::fromArray(['methods' => $available]));
     }
 }
