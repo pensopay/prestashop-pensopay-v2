@@ -12,6 +12,6 @@
  *}
 <div class="pensopay-logos">
   {foreach from=$pensopay_logos item=logo}
-    <img src="{$logo|escape:'htmlall':'UTF-8'}" alt="" height="24" loading="lazy" class="pensopay-logo">
+    <img src="{$logo.url|escape:'htmlall':'UTF-8'}" alt="{$logo.alt|escape:'htmlall':'UTF-8'}" height="24" loading="lazy" class="pensopay-logo">
   {/foreach}
 </div>

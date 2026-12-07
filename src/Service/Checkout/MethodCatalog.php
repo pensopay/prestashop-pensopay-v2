@@ -28,11 +28,19 @@ final class MethodCatalog
     // Keep in sync with Pensopay::DEFAULT_ENABLED_METHODS. MethodCatalogTest checks this.
     private const METHODS = [
         'card' => [
-            'logos' => ['dankort.svg', 'mastercard.svg', 'maestro.svg', 'americanexpress.svg', 'visa.svg', 'diners.svg', 'jcb.svg'],
+            'logos' => [
+                'dankort.svg' => 'Dankort',
+                'mastercard.svg' => 'Mastercard',
+                'maestro.svg' => 'Maestro',
+                'americanexpress.svg' => 'American Express',
+                'visa.svg' => 'Visa',
+                'diners.svg' => 'Diners Club',
+                'jcb.svg' => 'JCB',
+            ],
             'cta' => 'Pay by card',
         ],
-        'mobilepay' => ['logos' => ['mobilepay.svg'], 'cta' => 'Pay with MobilePay'],
-        'anyday' => ['logos' => ['anyday-split.svg'], 'cta' => 'Pay with Anyday'],
+        'mobilepay' => ['logos' => ['mobilepay.svg' => 'MobilePay'], 'cta' => 'Pay with MobilePay'],
+        'anyday' => ['logos' => ['anyday-split.svg' => 'Anyday'], 'cta' => 'Pay with Anyday'],
     ];
 
     /**
@@ -49,9 +57,9 @@ final class MethodCatalog
     }
 
     /**
-     * Every logo the method supports, as filenames in views/img/methods/. Which ones to show becomes a setting later.
+     * Every logo the method supports: filename in views/img/methods/ => brand name, used as alt text. Which ones to show becomes a setting later.
      *
-     * @return list<string>
+     * @return array<string, string>
      */
     public static function logos(string $method): array
     {
@@ -67,7 +75,7 @@ final class MethodCatalog
     }
 
     /**
-     * @return array{logos: list<string>, cta: string}
+     * @return array{logos: array<string, string>, cta: string}
      */
     private static function get(string $method): array
     {

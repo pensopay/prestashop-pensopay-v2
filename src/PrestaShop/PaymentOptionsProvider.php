@@ -125,9 +125,10 @@ final class PaymentOptionsProvider
             ->setCallToActionText($this->callToAction($method))
             ->setAction($link->getModuleLink($name, 'payment', ['method' => $method], true));
 
-        $logos = $this->logoUrls($method);
+        $logos = $this->logos($method);
         if (count($logos) === 1) {
-            $option->setLogo($logos[0]);
+            // setLogo() takes no alt text; the theme shows the call to action next to it.
+            $option->setLogo($logos[0]['url']);
         } elseif ($logos !== [] && $this->context->smarty instanceof \Smarty) {
             // PaymentOption takes one logo, so several (card brands) are shown as a row in the option's details.
             $this->context->smarty->assign('pensopay_logos', $logos);
@@ -138,20 +139,20 @@ final class PaymentOptionsProvider
     }
 
     /**
-     * @return list<string>
+     * @return list<array{url: string, alt: string}>
      */
-    private function logoUrls(string $method): array
+    private function logos(string $method): array
     {
         $dir = _PS_MODULE_DIR_ . $this->module->name . '/views/img/methods/';
-        $urls = [];
-        foreach (MethodCatalog::logos($method) as $logo) {
-            $url = \Media::getMediaPath($dir . $logo);
+        $logos = [];
+        foreach (MethodCatalog::logos($method) as $file => $brand) {
+            $url = \Media::getMediaPath($dir . $file);
             if (is_string($url) && $url !== '') {
-                $urls[] = $url;
+                $logos[] = ['url' => $url, 'alt' => $brand];
             }
         }
 
-        return $urls;
+        return $logos;
     }
 
     // PENSOPAY_CTA_TEXT is per language: a JSON map of method => text. Empty falls back to the translated default.

@@ -44,15 +44,19 @@ final class ClientFactory
     public const CONFIG_MAX_AMOUNT = 'PENSOPAY_MAX_AMOUNT';
     public const CONFIG_METHODS_CACHE = AvailableMethodsCache::CONFIG_KEY;
 
+    // The methods fetch runs while the checkout page renders, so a slow API must not hold the customer for long.
+    private const CHECKOUT_TIMEOUT = 3.0;
+
     /**
      * @throws ConfigurationException
      */
-    public static function create(string $moduleVersion): PensopayClient
+    public static function create(string $moduleVersion, float $timeout = ClientConfig::DEFAULT_TIMEOUT): PensopayClient
     {
         $config = new ClientConfig(
             (string) self::get(self::CONFIG_API_KEY),
             Environment::fromConfig(self::get(self::CONFIG_ENVIRONMENT)),
-            self::get(self::CONFIG_API_BASE_URL)
+            self::get(self::CONFIG_API_BASE_URL),
+            $timeout
         );
 
         return new PensopayClient($config, HttpClient::create(), $moduleVersion, self::createLogger());
@@ -76,7 +80,7 @@ final class ClientFactory
             (string) self::get(self::CONFIG_API_BASE_URL),
         ]));
 
-        return new AvailableMethodsCache(self::create($moduleVersion), new ConfigurationStore(), self::createLogger(), $account);
+        return new AvailableMethodsCache(self::create($moduleVersion, self::CHECKOUT_TIMEOUT), new ConfigurationStore(), self::createLogger(), $account);
     }
 
     public static function createSignatureVerifier(): SignatureVerifier
