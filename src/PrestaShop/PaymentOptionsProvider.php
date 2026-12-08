@@ -15,9 +15,6 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\PrestaShop;
 
-use PensoPay\PrestaShop\Api\Dto\PaymentMethods;
-use PensoPay\PrestaShop\Api\Exception\PensopayException;
-use PensoPay\PrestaShop\Service\Checkout\CheckoutContext;
 use PensoPay\PrestaShop\Service\Checkout\LogoStrip;
 use PensoPay\PrestaShop\Service\Checkout\MethodCatalog;
 use PensoPay\PrestaShop\Service\Checkout\PaymentRestrictions;
@@ -28,7 +25,7 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * Reads the shop and cart for PaymentRestrictions and turns the allowed methods into checkout options.
+ * Turns the methods PaymentRestrictions allows into checkout options.
  */
 final class PaymentOptionsProvider
 {
@@ -44,76 +41,10 @@ final class PaymentOptionsProvider
      */
     public function getOptions(\Cart $cart, \Link $link): array
     {
-        $methods = $this->restrictions->allowedMethods($this->buildContext($cart), $this->availableMethods(...));
+        $factory = new CheckoutContextFactory($this->module, $this->context);
+        $methods = $this->restrictions->allowedMethods($factory->create($cart), $factory->availableMethods(...));
 
         return array_map(fn (string $method): PaymentOption => $this->buildOption($method, $link), $methods);
-    }
-
-    private function buildContext(\Cart $cart): CheckoutContext
-    {
-        [$currencyAllowed, $countryAllowed, $carrierAllowed] = $this->shopRestrictions($cart);
-
-        return new CheckoutContext(
-            moduleActive: (bool) $this->module->active,
-            hasApiKey: trim((string) \Configuration::get(ClientFactory::CONFIG_API_KEY)) !== '',
-            currencyAllowed: $currencyAllowed,
-            countryAllowed: $countryAllowed,
-            carrierAllowed: $carrierAllowed,
-            cartTotal: $this->cartTotalInDefaultCurrency($cart),
-            minAmount: self::amount(\Configuration::get(ClientFactory::CONFIG_MIN_AMOUNT)),
-            maxAmount: self::amount(\Configuration::get(ClientFactory::CONFIG_MAX_AMOUNT)),
-            enabledMethods: self::enabledMethods(),
-        );
-    }
-
-    /**
-     * Payment > Preferences: the same tables core's Hook::exec filters paymentOptions on, checked again
-     * for OPC modules that call the hook differently. Like core, no country or carrier chosen yet means no restriction.
-     *
-     * @return array{bool, bool, bool} currency, country, carrier allowed
-     */
-    private function shopRestrictions(\Cart $cart): array
-    {
-        $country = $this->context->country;
-        $countryId = $country instanceof \Country && \Validate::isLoadedObject($country) ? (int) $country->id : 0;
-        $carrier = new \Carrier((int) $cart->id_carrier);
-        $carrierReference = \Validate::isLoadedObject($carrier) ? (int) $carrier->id_reference : 0;
-
-        $where = '`id_module` = ' . (int) $this->module->id . ' AND `id_shop` = ' . (int) $cart->id_shop;
-        $row = \Db::getInstance()->getRow(
-            'SELECT
-                EXISTS(SELECT 1 FROM `' . _DB_PREFIX_ . 'module_currency` WHERE ' . $where . ' AND `id_currency` = ' . (int) $cart->id_currency . ') AS currency_allowed,
-                EXISTS(SELECT 1 FROM `' . _DB_PREFIX_ . 'module_country` WHERE ' . $where . ' AND `id_country` = ' . $countryId . ') AS country_allowed,
-                EXISTS(SELECT 1 FROM `' . _DB_PREFIX_ . 'module_carrier` WHERE ' . $where . ' AND `id_reference` = ' . $carrierReference . ') AS carrier_allowed',
-            false
-        );
-        $row = is_array($row) ? $row : [];
-
-        return [
-            !empty($row['currency_allowed']),
-            $countryId === 0 || !empty($row['country_allowed']),
-            $carrierReference === 0 || !empty($row['carrier_allowed']),
-        ];
-    }
-
-    // The min/max settings are in the shop's default currency.
-    private function cartTotalInDefaultCurrency(\Cart $cart): float
-    {
-        $total = (float) $cart->getOrderTotal(true, \Cart::BOTH);
-
-        return (float) \Tools::convertPrice($total, new \Currency((int) $cart->id_currency), false);
-    }
-
-    private function availableMethods(): PaymentMethods
-    {
-        try {
-            return ClientFactory::createMethodsCache((string) $this->module->version)->get();
-        } catch (PensopayException $e) {
-            // Only the client and its config can throw here, e.g. a malformed API key.
-            ClientFactory::createLogger()->error('Could not load pensopay payment methods', ['error' => $e->getMessage()]);
-
-            return PaymentMethods::fromArray(['methods' => []]);
-        }
     }
 
     private function buildOption(string $method, \Link $link): PaymentOption
@@ -191,20 +122,5 @@ final class PaymentOptionsProvider
             'anyday' => $translator->trans('Pay with Anyday', [], 'Modules.Pensopay.Shop'),
             default => MethodCatalog::defaultCta($method),
         };
-    }
-
-    private static function amount(mixed $value): ?float
-    {
-        return is_numeric($value) ? (float) $value : null;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function enabledMethods(): array
-    {
-        $methods = json_decode((string) \Configuration::get(ClientFactory::CONFIG_ENABLED_METHODS), true);
-
-        return is_array($methods) ? array_values(array_filter($methods, 'is_string')) : [];
     }
 }

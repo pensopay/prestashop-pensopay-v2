@@ -1,0 +1,200 @@
+<?php
+/**
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Academic Free License version 3.0
+ * that is bundled with this package in the file LICENSE.
+ * It is also available through the world-wide-web at this URL:
+ * https://opensource.org/licenses/AFL-3.0
+ *
+ * @author    Pensopay <support@pensopay.com>
+ * @copyright Since 2026 Pensopay
+ * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
+ */
+declare(strict_types=1);
+
+namespace PensoPay\PrestaShop\PrestaShop;
+
+use PensoPay\PrestaShop\Api\Dto\Request\Address;
+use PensoPay\PrestaShop\Api\Exception\PensopayException;
+use PensoPay\PrestaShop\Service\Payment\OrderReference;
+use PensoPay\PrestaShop\Service\Payment\PaymentCheck;
+use PensoPay\PrestaShop\Service\Payment\PaymentGuard;
+use PensoPay\PrestaShop\Service\Payment\PaymentInput;
+use PensoPay\PrestaShop\Service\Payment\PaymentRejection;
+use PensoPay\PrestaShop\Service\Payment\PaymentRequestBuilder;
+
+if (!defined('_PS_VERSION_')) {
+    exit;
+}
+
+/**
+ * Creates the pensopay payment for the current cart. Everything sent is read from the cart, never from the request.
+ */
+final class PaymentStarter
+{
+    public function __construct(
+        private readonly \PaymentModule $module,
+        private readonly \Context $context,
+        private readonly PaymentAttemptRepository $attempts = new PaymentAttemptRepository(),
+        private readonly PaymentGuard $guard = new PaymentGuard(),
+    ) {
+    }
+
+    /**
+     * @param string $method from the query string; the guard checks it
+     */
+    public function start(string $method): PaymentStartResult
+    {
+        $cart = $this->context->cart;
+        $customer = $this->context->customer;
+        if (!$cart instanceof \Cart || !$customer instanceof \Customer) {
+            return PaymentStartResult::failed($this->rejectionMessage(PaymentRejection::InvalidCart));
+        }
+
+        $factory = new CheckoutContextFactory($this->module, $this->context);
+        $rejection = $this->guard->check(
+            $this->paymentCheck($cart, $customer, $method),
+            static fn () => $factory->create($cart),
+            $factory->availableMethods(...)
+        );
+        if ($rejection !== null) {
+            return PaymentStartResult::failed($this->rejectionMessage($rejection));
+        }
+
+        $reference = null;
+        try {
+            $attempt = $this->attempts->nextAttempt((int) $cart->id);
+            $request = PaymentRequestBuilder::build($this->paymentInput($cart, $customer, $method, $attempt));
+            $reference = $request->orderId;
+            $this->attempts->reserve((int) $cart->id, (int) $cart->id_shop, $reference, $attempt);
+            $payment = ClientFactory::create((string) $this->module->version)->createPayment($request);
+        } catch (PensopayException|\InvalidArgumentException|\RuntimeException|\PrestaShopException $e) {
+            // Class and message only: the request holds customer data. A non-https shop URL ends up here too.
+            ClientFactory::createLogger()->error('Could not create pensopay payment', [
+                'error' => $e::class,
+                'message' => $e->getMessage(),
+                'reference' => $reference,
+            ]);
+
+            return PaymentStartResult::failed($this->apiFailureMessage());
+        }
+
+        try {
+            $this->attempts->attachPaymentId($request->orderId, $payment->id);
+        } catch (\RuntimeException|\PrestaShopException $e) {
+            // The callback still finds the cart through the reference, so the customer can go on and pay.
+            ClientFactory::createLogger()->error('Could not save pensopay payment ID', ['reference' => $request->orderId, 'payment_id' => $payment->id]);
+        }
+
+        if (!str_starts_with($payment->link, 'https://')) {
+            ClientFactory::createLogger()->error('pensopay returned a payment link that is not https', ['reference' => $request->orderId]);
+
+            return PaymentStartResult::failed($this->apiFailureMessage());
+        }
+
+        return PaymentStartResult::redirect($payment->link);
+    }
+
+    private function paymentCheck(\Cart $cart, \Customer $customer, string $method): PaymentCheck
+    {
+        $cartLoaded = \Validate::isLoadedObject($cart);
+        $customerId = (int) $cart->id_customer;
+
+        return new PaymentCheck(
+            cartLoaded: $cartLoaded,
+            hasProducts: $cartLoaded && $cart->nbProducts() > 0,
+            hasCustomer: $customerId > 0,
+            hasAddresses: $this->ownAddress((int) $cart->id_address_delivery, $customerId)
+                && $this->ownAddress((int) $cart->id_address_invoice, $customerId),
+            ownedByCustomer: \Validate::isLoadedObject($customer) && $customerId === (int) $customer->id,
+            orderExists: $cartLoaded && $cart->orderExists(),
+            moduleAuthorized: $this->isModuleAuthorized(),
+            method: $method,
+        );
+    }
+
+    private function ownAddress(int $addressId, int $customerId): bool
+    {
+        if ($addressId <= 0) {
+            return false;
+        }
+        $address = new \Address($addressId);
+
+        return \Validate::isLoadedObject($address) && (int) $address->id_customer === $customerId && !$address->deleted;
+    }
+
+    // As ps_wirepayment: core lists the payment modules allowed for this shop, customer group and country.
+    private function isModuleAuthorized(): bool
+    {
+        foreach (\Module::getPaymentModules() as $module) {
+            if (($module['name'] ?? null) === (string) $this->module->name) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function paymentInput(\Cart $cart, \Customer $customer, string $method, int $attempt): PaymentInput
+    {
+        $cartId = (int) $cart->id;
+        $link = $this->context->link;
+        if (!$link instanceof \Link) {
+            throw new \RuntimeException('No link builder in context');
+        }
+        // Secure key, not amounts or customer data: the return and cancel controllers check it against the cart.
+        $returnParams = ['id_cart' => $cartId, 'key' => (string) $customer->secure_key];
+        $name = (string) $this->module->name;
+        $language = $this->context->language;
+
+        return new PaymentInput(
+            total: (float) $cart->getOrderTotal(true, \Cart::BOTH),
+            currency: (string) (new \Currency((int) $cart->id_currency))->iso_code,
+            cartId: $cartId,
+            attempt: $attempt,
+            random: OrderReference::generateRandom(),
+            locale: $language instanceof \Language ? (string) $language->locale : '',
+            billingAddress: self::address(new \Address((int) $cart->id_address_invoice), (string) $customer->email),
+            shippingAddress: self::address(new \Address((int) $cart->id_address_delivery), null),
+            successUrl: $link->getModuleLink($name, 'return', $returnParams, true),
+            cancelUrl: $link->getModuleLink($name, 'cancel', $returnParams, true),
+            callbackUrl: $link->getModuleLink($name, 'callback', [], true),
+            method: $method,
+        );
+    }
+
+    private static function address(\Address $address, ?string $email): Address
+    {
+        $country = \Country::getIsoById((int) $address->id_country);
+
+        return new Address(
+            name: trim($address->firstname . ' ' . $address->lastname),
+            address: trim($address->address1 . ' ' . $address->address2),
+            city: (string) $address->city,
+            zipcode: (string) $address->postcode,
+            country: is_string($country) ? $country : null,
+            email: $email,
+            mobileNumber: (string) $address->phone_mobile,
+            phoneNumber: (string) $address->phone,
+        );
+    }
+
+    // NotOwner gets the invalid-cart message, so a forged request learns nothing about other carts.
+    private function rejectionMessage(PaymentRejection $rejection): string
+    {
+        $translator = $this->context->getTranslator();
+
+        return match ($rejection) {
+            PaymentRejection::InvalidCart, PaymentRejection::NotOwner => $translator->trans('Your cart could not be found or is incomplete. Please check your cart and try again.', [], 'Modules.Pensopay.Shop'),
+            PaymentRejection::OrderExists => $translator->trans('An order has already been placed for this cart.', [], 'Modules.Pensopay.Shop'),
+            PaymentRejection::NotAvailable => $translator->trans('Pensopay is not available for this order. Please choose another payment method.', [], 'Modules.Pensopay.Shop'),
+            PaymentRejection::MethodNotAllowed => $translator->trans('This payment method is not available for this order. Please choose another payment method.', [], 'Modules.Pensopay.Shop'),
+        };
+    }
+
+    private function apiFailureMessage(): string
+    {
+        return $this->context->getTranslator()->trans('The payment could not be started. Please try again or choose another payment method.', [], 'Modules.Pensopay.Shop');
+    }
+}

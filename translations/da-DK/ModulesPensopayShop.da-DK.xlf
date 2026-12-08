@@ -16,4 +16,28 @@
       </trans-unit>
     </body>
   </file>
+  <file original="src/PrestaShop/PaymentStarter.php" source-language="en-US" target-language="da-DK" datatype="plaintext">
+    <body>
+      <trans-unit id="f4f75ef39b6ae28dd286bb890bf6f11c">
+        <source>Your cart could not be found or is incomplete. Please check your cart and try again.</source>
+        <target>Din kurv kunne ikke findes eller er ufuldstændig. Tjek venligst din kurv og prøv igen.</target>
+      </trans-unit>
+      <trans-unit id="4c5605e4e096682ca2e5f44d8c67d760">
+        <source>An order has already been placed for this cart.</source>
+        <target>Der er allerede afgivet en ordre for denne kurv.</target>
+      </trans-unit>
+      <trans-unit id="b4e08e7545b76c05448100a84a131e4e">
+        <source>Pensopay is not available for this order. Please choose another payment method.</source>
+        <target>Pensopay er ikke tilgængelig for denne ordre. Vælg venligst en anden betalingsmetode.</target>
+      </trans-unit>
+      <trans-unit id="0f51e8584ba97c533bae46b27601a557">
+        <source>This payment method is not available for this order. Please choose another payment method.</source>
+        <target>Denne betalingsmetode er ikke tilgængelig for denne ordre. Vælg venligst en anden betalingsmetode.</target>
+      </trans-unit>
+      <trans-unit id="3af4f447f43aa28d3bcad34273265089">
+        <source>The payment could not be started. Please try again or choose another payment method.</source>
+        <target>Betalingen kunne ikke startes. Prøv venligst igen, eller vælg en anden betalingsmetode.</target>
+      </trans-unit>
+    </body>
+  </file>
 </xliff>

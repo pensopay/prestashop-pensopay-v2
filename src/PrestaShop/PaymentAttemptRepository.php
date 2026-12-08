@@ -63,6 +63,7 @@ final class PaymentAttemptRepository
 
     /**
      * @throws \RuntimeException
+     * @throws \PrestaShopDatabaseException in debug mode, like insert()
      */
     public function attachPaymentId(string $reference, int $paymentId): void
     {
