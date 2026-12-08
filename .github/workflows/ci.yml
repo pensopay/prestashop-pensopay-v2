@@ -86,16 +86,15 @@ jobs:
       # module list. The file must parse there, so the PHP version check inside
       # it can run and show an error instead of a fatal parse error. The same
       # goes for upgrade/ scripts, which PrestaShop includes when the module
-      # version changes, even on a server still running old PHP, and for front
-      # controllers, whose URLs can be called on any PHP version.
+      # version changes, even on a server still running old PHP.
       # PHP 7.2's `php -l` takes one file at a time, hence the loop.
-      # The index.php files make sure the globs always match.
-      - name: Syntax check of pensopay.php, upgrade/ and controllers/ on PHP 7.2
+      # upgrade/index.php makes sure the glob always matches.
+      - name: Syntax check of pensopay.php and upgrade/ on PHP 7.2
         # php:7.2-cli, pinned by digest. PHP 7.2 is end of life, so the image no longer changes.
         run: >-
           docker run --rm -v "$PWD":/app:ro -w /app
           php:7.2-cli@sha256:42ffbc0798e4449bbd1e14fc4dcb87774aa1ad1900a09ef6a965bc0880aa2161
-          sh -c 'for f in pensopay.php upgrade/*.php controllers/front/*.php; do php -l "$f" || exit 1; done'
+          sh -c 'for f in pensopay.php upgrade/*.php; do php -l "$f" || exit 1; done'
 
   smoke:
     name: PS ${{ matrix.ps }} / PHP ${{ matrix.php }}${{ matrix.legacy_php_tag && ' + PHP 7.4' || '' }}

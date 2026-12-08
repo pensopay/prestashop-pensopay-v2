@@ -19,8 +19,7 @@ if (!defined('_PS_VERSION_')) {
 
 /**
  * The checkout option's action URL. Creates the payment and redirects to the pensopay payment window.
- *
- * Keep parseable on PHP 7.2 like pensopay.php: the URL can be called on any PHP version. Logic belongs in PaymentStarter.
+ * Logic belongs in PaymentStarter.
  */
 class PensopayPaymentModuleFrontController extends ModuleFrontController
 {
@@ -34,8 +33,7 @@ class PensopayPaymentModuleFrontController extends ModuleFrontController
     {
         $module = $this->module;
         $link = $this->context->link;
-        // src/ is not loaded below PHP 8.1, and the payment option is never shown there.
-        if (PHP_VERSION_ID < 80100 || !$module instanceof PaymentModule || !$link instanceof Link) {
+        if (!$module instanceof PaymentModule || !$link instanceof Link) {
             Tools::redirect('index.php?controller=order');
 
             return;
