@@ -58,7 +58,7 @@ final class MethodCatalogTest extends TestCase
             self::assertNotEmpty(MethodCatalog::logos($method), "{$method} has no logos");
             foreach (MethodCatalog::logos($method) as $file => $brand) {
                 self::assertFileExists($dir . $file, "Logo for {$method}");
-                // The brand name is the image's alt text, so screen readers can tell which cards are accepted.
+                // The brand names title the logo strip, which tells which cards are accepted.
                 self::assertNotSame('', trim($brand), "Alt text for {$file}");
             }
         }

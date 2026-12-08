@@ -18,6 +18,7 @@ namespace PensoPay\PrestaShop\PrestaShop;
 use PensoPay\PrestaShop\Api\Dto\PaymentMethods;
 use PensoPay\PrestaShop\Api\Exception\PensopayException;
 use PensoPay\PrestaShop\Service\Checkout\CheckoutContext;
+use PensoPay\PrestaShop\Service\Checkout\LogoStrip;
 use PensoPay\PrestaShop\Service\Checkout\MethodCatalog;
 use PensoPay\PrestaShop\Service\Checkout\PaymentRestrictions;
 use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
@@ -31,8 +32,6 @@ if (!defined('_PS_VERSION_')) {
  */
 final class PaymentOptionsProvider
 {
-    private const TEMPLATE = 'views/templates/hook/payment_option.tpl';
-
     public function __construct(
         private readonly \PaymentModule $module,
         private readonly \Context $context,
@@ -125,34 +124,52 @@ final class PaymentOptionsProvider
             ->setCallToActionText($this->callToAction($method))
             ->setAction($link->getModuleLink($name, 'payment', ['method' => $method], true));
 
-        $logos = $this->logos($method);
-        if (count($logos) === 1) {
-            // setLogo() takes no alt text; the theme shows the call to action next to it.
-            $option->setLogo($logos[0]['url']);
-        } elseif ($logos !== [] && $this->context->smarty instanceof \Smarty) {
-            // PaymentOption takes one logo, so several (card brands) are shown as a row in the option's details.
-            $this->context->smarty->assign('pensopay_logos', $logos);
-            $option->setAdditionalInformation($this->module->fetch('module:' . $name . '/' . self::TEMPLATE));
+        // setLogo() takes no alt text; the theme shows the call to action next to it.
+        $logo = $this->logoUrl($method);
+        if ($logo !== null) {
+            $option->setLogo($logo);
         }
 
         return $option;
     }
 
-    /**
-     * @return list<array{url: string, alt: string}>
-     */
-    private function logos(string $method): array
+    // Not additionalInformation: themes like classic hide that until the option is selected.
+    private function logoUrl(string $method): ?string
     {
+        $logos = MethodCatalog::logos($method);
         $dir = _PS_MODULE_DIR_ . $this->module->name . '/views/img/methods/';
-        $logos = [];
-        foreach (MethodCatalog::logos($method) as $file => $brand) {
-            $url = \Media::getMediaPath($dir . $file);
-            if (is_string($url) && $url !== '') {
-                $logos[] = ['url' => $url, 'alt' => $brand];
-            }
+        $path = count($logos) === 1 ? $dir . array_key_first($logos) : $this->logoStripPath($method, $logos, $dir);
+        $url = $path !== null ? \Media::getMediaPath($path) : null;
+
+        return is_string($url) && $url !== '' ? $url : null;
+    }
+
+    /**
+     * Built once per logo set and module version, in img/tmp/ since the module folder may not be writable.
+     *
+     * @param array<string, string> $logos
+     */
+    private function logoStripPath(string $method, array $logos, string $dir): ?string
+    {
+        $path = _PS_TMP_IMG_DIR_ . 'pensopay_' . $method . '_' . md5($this->module->version . '|' . implode('|', array_keys($logos))) . '.svg';
+        if (is_file($path)) {
+            return $path;
         }
 
-        return $logos;
+        try {
+            $svgs = array_map(static fn (string $file): string => (string) file_get_contents($dir . $file), array_keys($logos));
+            $tmp = $path . '.' . uniqid('', true);
+            // Written aside and renamed, so a parallel request never serves a half-written file.
+            if (file_put_contents($tmp, LogoStrip::compose($svgs, implode(', ', $logos))) === false || !rename($tmp, $path)) {
+                throw new \RuntimeException('Could not write ' . $path);
+            }
+        } catch (\Throwable $e) {
+            ClientFactory::createLogger()->error('Could not build pensopay logo strip', ['method' => $method, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        return $path;
     }
 
     // PENSOPAY_CTA_TEXT is per language: a JSON map of method => text. Empty falls back to the translated default.

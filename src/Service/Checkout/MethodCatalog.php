@@ -57,7 +57,7 @@ final class MethodCatalog
     }
 
     /**
-     * Every logo the method supports: filename in views/img/methods/ => brand name, used as alt text. Which ones to show becomes a setting later.
+     * Every logo the method supports: filename in views/img/methods/ => brand name, the logo strip's title. Which ones to show becomes a setting later.
      *
      * @return array<string, string>
      */
