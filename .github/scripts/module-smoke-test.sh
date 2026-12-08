@@ -139,6 +139,9 @@ install_and_check() {
   log_level="$(sql "SELECT value FROM ps_configuration WHERE name = 'PENSOPAY_LOG_LEVEL'")"
   [ "$log_level" = "error" ] || fail "after install, expected PENSOPAY_LOG_LEVEL = error, got '${log_level}'"
   echo "OK: $MODULE starts with error-only logging."
+
+  [ -n "$(sql "SHOW TABLES LIKE 'ps_pensopay_payment'")" ] || fail "after install, expected table ps_pensopay_payment"
+  echo "OK: $MODULE created its payment table."
 }
 
 uninstall_and_check() {
@@ -153,7 +156,8 @@ uninstall_and_check() {
   [ "$rows" = "0" ] || fail "after uninstall, expected no ps_hook_module rows for id_module $id, got $rows"
   rows="$(sql "SELECT COUNT(*) FROM ps_configuration WHERE name LIKE 'PENSOPAY\\_%'")"
   [ "$rows" = "0" ] || fail "after uninstall, expected no PENSOPAY_ configuration rows, got $rows"
-  echo "OK: $MODULE is uninstalled and no hook registrations or configuration remain."
+  [ -z "$(sql "SHOW TABLES LIKE 'ps_pensopay_payment'")" ] || fail "after uninstall, expected table ps_pensopay_payment to be dropped"
+  echo "OK: $MODULE is uninstalled and no hook registrations, configuration or tables remain."
 }
 
 # Bootstraps PrestaShop and creates the module instance, as the back-office

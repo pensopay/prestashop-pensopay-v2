@@ -48,6 +48,9 @@ class Pensopay extends PaymentModule
     private const CONFIG_MAX_AMOUNT = 'PENSOPAY_MAX_AMOUNT';
     private const CONFIG_METHODS_CACHE = 'PENSOPAY_METHODS_CACHE';
 
+    // Without prefix. Duplicated in PaymentAttemptRepository; PaymentAttemptRepositoryTest keeps them in sync.
+    private const TABLE_PAYMENT = 'pensopay_payment';
+
     // Literal copy of MethodCatalog's methods, since src/ can't be loaded here on old PHP. MethodCatalogTest checks it.
     private const DEFAULT_ENABLED_METHODS = ['card', 'mobilepay', 'anyday'];
 
@@ -101,6 +104,7 @@ class Pensopay extends PaymentModule
         }
 
         return parent::install()
+            && $this->installTables()
             && $this->registerHook(self::HOOKS)
             && Configuration::updateValue(self::CONFIG_ENVIRONMENT, 'test')
             && Configuration::updateValue(self::CONFIG_LOG_LEVEL, 'error')
@@ -117,7 +121,30 @@ class Pensopay extends PaymentModule
             Configuration::deleteByName($key);
         }
 
-        return parent::uninstall();
+        return Db::getInstance()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_PAYMENT . '`')
+            && parent::uninstall();
+    }
+
+    /**
+     * One row per payment attempt: the order reference sent to pensopay, its cart and the payment ID.
+     */
+    private function installTables(): bool
+    {
+        return Db::getInstance()->execute(
+            'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_PAYMENT . '` (
+                `id_pensopay_payment` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_cart` INT UNSIGNED NOT NULL,
+                `id_shop` INT UNSIGNED NOT NULL,
+                `reference` VARCHAR(36) NOT NULL,
+                `attempt` INT UNSIGNED NOT NULL,
+                `payment_id` BIGINT UNSIGNED NULL,
+                `date_add` DATETIME NOT NULL,
+                `date_upd` DATETIME NOT NULL,
+                PRIMARY KEY (`id_pensopay_payment`),
+                UNIQUE KEY `reference` (`reference`),
+                KEY `id_cart` (`id_cart`)
+            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+        );
     }
 
     /**
