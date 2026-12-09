@@ -18,8 +18,8 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
-// The Composer autoloader (and its platform_check.php, which stops PHP below 8.1)
-// is loaded only on PHP 8.1+.
+// The Composer autoloader is loaded only on PHP 8.1+. PrestaShop core also includes
+// it for active modules on any PHP, so platform-check is off in composer.json.
 if (PHP_VERSION_ID >= 80100 && file_exists(__DIR__ . '/vendor/autoload.php')) {
     require_once __DIR__ . '/vendor/autoload.php';
 }
