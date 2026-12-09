@@ -69,10 +69,22 @@ final class PaymentAttemptRepository
 
     public function findByReference(string $reference): ?PaymentAttempt
     {
-        $row = \Db::getInstance()->getRow(
-            'SELECT * FROM `' . _DB_PREFIX_ . self::TABLE . '` WHERE `reference` = \'' . pSQL($reference) . '\'',
-            false
-        );
+        return $this->findOne('`reference` = \'' . pSQL($reference) . '\'');
+    }
+
+    // A cart has one order and so one payment; the newest row wins if an earlier run left a stray one.
+    public function findLatestByCart(int $cartId): ?PaymentAttempt
+    {
+        return $this->findOne('`id_cart` = ' . (int) $cartId . ' ORDER BY `id_pensopay_payment` DESC');
+    }
+
+    /**
+     * @param string $where escaped SQL after WHERE
+     */
+    private function findOne(string $where): ?PaymentAttempt
+    {
+        // getRow() adds LIMIT 1.
+        $row = \Db::getInstance()->getRow('SELECT * FROM `' . _DB_PREFIX_ . self::TABLE . '` WHERE ' . $where, false);
 
         if (!is_array($row)) {
             return null;
