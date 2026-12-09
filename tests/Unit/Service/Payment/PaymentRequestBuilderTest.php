@@ -29,7 +29,7 @@ final class PaymentRequestBuilderTest extends TestCase
         self::assertSame([
             'amount' => 12550,
             'currency' => 'DKK',
-            'order_id' => 'ps42-1-ab12',
+            'order_id' => 'XKBKNABJK',
             'locale' => 'da_DK',
             'methods' => ['mobilepay'],
             'success_url' => 'https://shop.test/return?id_cart=42&key=abc',
@@ -59,9 +59,7 @@ final class PaymentRequestBuilderTest extends TestCase
         return new PaymentInput(
             total: 125.5,
             currency: 'dkk',
-            cartId: 42,
-            attempt: 1,
-            random: 'ab12',
+            reference: 'XKBKNABJK',
             locale: $locale,
             billingAddress: new Address(name: 'Jane Doe', country: 'DK', email: 'jane@example.test'),
             shippingAddress: new Address(name: 'John Doe', country: 'SE'),

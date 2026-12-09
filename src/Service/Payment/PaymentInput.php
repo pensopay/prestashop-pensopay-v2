@@ -28,14 +28,13 @@ final class PaymentInput
 {
     /**
      * @param float $total cart total with tax and shipping, in the cart currency
+     * @param string $reference the PrestaShop order reference, sent as the pensopay order_id
      * @param string $locale PrestaShop language locale, e.g. "da-DK"
      */
     public function __construct(
         public readonly float $total,
         public readonly string $currency,
-        public readonly int $cartId,
-        public readonly int $attempt,
-        public readonly string $random,
+        public readonly string $reference,
         public readonly string $locale,
         public readonly Address $billingAddress,
         public readonly Address $shippingAddress,

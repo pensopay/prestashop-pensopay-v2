@@ -17,7 +17,6 @@ namespace PensoPay\PrestaShop\PrestaShop;
 
 use PensoPay\PrestaShop\Api\Dto\Request\Address;
 use PensoPay\PrestaShop\Api\Exception\PensopayException;
-use PensoPay\PrestaShop\Service\Payment\OrderReference;
 use PensoPay\PrestaShop\Service\Payment\PaymentCheck;
 use PensoPay\PrestaShop\Service\Payment\PaymentGuard;
 use PensoPay\PrestaShop\Service\Payment\PaymentInput;
@@ -62,12 +61,24 @@ final class PaymentStarter
             return PaymentStartResult::failed($this->rejectionMessage($rejection));
         }
 
-        $reference = null;
+        // Read once, so the order and the payment get the same amount.
+        $total = (float) $cart->getOrderTotal(true, \Cart::BOTH);
+
         try {
-            $attempt = $this->attempts->nextAttempt((int) $cart->id);
-            $request = PaymentRequestBuilder::build($this->paymentInput($cart, $customer, $method, $attempt));
-            $reference = $request->orderId;
-            $this->attempts->reserve((int) $cart->id, (int) $cart->id_shop, $reference, $attempt);
+            $reference = $this->createPendingOrder($cart, $customer, $total);
+        } catch (\RuntimeException|\PrestaShopException $e) {
+            ClientFactory::createLogger()->error('Could not create order for pensopay payment', [
+                'error' => $e::class,
+                'message' => $e->getMessage(),
+                'cart' => (int) $cart->id,
+            ]);
+
+            return PaymentStartResult::failed($this->apiFailureMessage());
+        }
+
+        try {
+            $request = PaymentRequestBuilder::build($this->paymentInput($cart, $customer, $method, $reference, $total));
+            $this->attempts->reserve((int) $cart->id, (int) $this->module->currentOrder, (int) $cart->id_shop, $reference);
             $payment = ClientFactory::create((string) $this->module->version)->createPayment($request);
         } catch (PensopayException|\InvalidArgumentException|\RuntimeException|\PrestaShopException $e) {
             // Class and message only: the request holds customer data. A non-https shop URL ends up here too.
@@ -77,7 +88,7 @@ final class PaymentStarter
                 'reference' => $reference,
             ]);
 
-            return PaymentStartResult::failed($this->apiFailureMessage());
+            return $this->abandonOrder($cart, $reference);
         }
 
         try {
@@ -90,10 +101,55 @@ final class PaymentStarter
         if (!str_starts_with($payment->link, 'https://')) {
             ClientFactory::createLogger()->error('pensopay returned a payment link that is not https', ['reference' => $request->orderId]);
 
-            return PaymentStartResult::failed($this->apiFailureMessage());
+            return $this->abandonOrder($cart, $reference);
         }
 
         return PaymentStartResult::redirect($payment->link);
+    }
+
+    /**
+     * @return string the order reference, which is also the pensopay order_id
+     *
+     * @throws \RuntimeException
+     * @throws \PrestaShopException
+     */
+    private function createPendingOrder(\Cart $cart, \Customer $customer, float $total): string
+    {
+        $this->module->validateOrder(
+            (int) $cart->id,
+            PendingOrderState::id(),
+            $total,
+            (string) $this->module->displayName,
+            null,
+            [],
+            (int) $cart->id_currency,
+            false,
+            (string) $customer->secure_key
+        );
+
+        $reference = (string) $this->module->currentOrderReference;
+        if ($reference === '' || (int) $this->module->currentOrder <= 0) {
+            throw new \RuntimeException('validateOrder did not create an order');
+        }
+
+        return $reference;
+    }
+
+    // Orders are never reused: cancel this one and give the customer a copy of the cart, so a retry gets a new order.
+    private function abandonOrder(\Cart $cart, string $reference): PaymentStartResult
+    {
+        try {
+            (new PendingOrderCanceller())->cancel($reference);
+            (new CartRestorer($this->context))->restore($cart);
+        } catch (\RuntimeException|\PrestaShopException $e) {
+            ClientFactory::createLogger()->error('Could not cancel order after failed pensopay payment', [
+                'error' => $e::class,
+                'message' => $e->getMessage(),
+                'reference' => $reference,
+            ]);
+        }
+
+        return PaymentStartResult::failed($this->apiFailureMessage());
     }
 
     private function paymentCheck(\Cart $cart, \Customer $customer, string $method): PaymentCheck
@@ -136,7 +192,7 @@ final class PaymentStarter
         return false;
     }
 
-    private function paymentInput(\Cart $cart, \Customer $customer, string $method, int $attempt): PaymentInput
+    private function paymentInput(\Cart $cart, \Customer $customer, string $method, string $reference, float $total): PaymentInput
     {
         $cartId = (int) $cart->id;
         $link = $this->context->link;
@@ -149,11 +205,9 @@ final class PaymentStarter
         $language = $this->context->language;
 
         return new PaymentInput(
-            total: (float) $cart->getOrderTotal(true, \Cart::BOTH),
+            total: $total,
             currency: (string) (new \Currency((int) $cart->id_currency))->iso_code,
-            cartId: $cartId,
-            attempt: $attempt,
-            random: OrderReference::generateRandom(),
+            reference: $reference,
             locale: $language instanceof \Language ? (string) $language->locale : '',
             billingAddress: self::address(new \Address((int) $cart->id_address_invoice), (string) $customer->email),
             shippingAddress: self::address(new \Address((int) $cart->id_address_delivery), null),

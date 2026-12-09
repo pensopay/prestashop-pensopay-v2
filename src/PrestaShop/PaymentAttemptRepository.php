@@ -27,31 +27,20 @@ final class PaymentAttemptRepository
     // Without prefix. Duplicated in pensopay.php, which creates the table.
     public const TABLE = 'pensopay_payment';
 
-    // Two parallel requests may get the same number; the reference stays unique through its random part.
-    public function nextAttempt(int $cartId): int
-    {
-        $max = \Db::getInstance()->getValue(
-            'SELECT MAX(`attempt`) FROM `' . _DB_PREFIX_ . self::TABLE . '` WHERE `id_cart` = ' . (int) $cartId,
-            false
-        );
-
-        return (int) $max + 1;
-    }
-
     /**
-     * Called before the API request, so a failed request still uses up the attempt.
+     * Called before the API request, so the callback can find the order even if saving the payment ID fails.
      *
      * @throws \RuntimeException
      */
-    public function reserve(int $cartId, int $shopId, string $reference, int $attempt): void
+    public function reserve(int $cartId, int $orderId, int $shopId, string $reference): void
     {
         $now = date('Y-m-d H:i:s');
         // Db::insert() does not escape values.
         $inserted = \Db::getInstance()->insert(self::TABLE, [
             'id_cart' => (int) $cartId,
+            'id_order' => (int) $orderId,
             'id_shop' => (int) $shopId,
             'reference' => pSQL($reference),
-            'attempt' => (int) $attempt,
             'date_add' => $now,
             'date_upd' => $now,
         ]);
@@ -92,8 +81,8 @@ final class PaymentAttemptRepository
         return new PaymentAttempt(
             (string) $row['reference'],
             (int) $row['id_cart'],
+            (int) $row['id_order'],
             (int) $row['id_shop'],
-            (int) $row['attempt'],
             $row['payment_id'] !== null ? (int) $row['payment_id'] : null,
         );
     }

@@ -47,6 +47,11 @@ class Pensopay extends PaymentModule
     private const CONFIG_MIN_AMOUNT = 'PENSOPAY_MIN_AMOUNT';
     private const CONFIG_MAX_AMOUNT = 'PENSOPAY_MAX_AMOUNT';
     private const CONFIG_METHODS_CACHE = 'PENSOPAY_METHODS_CACHE';
+    // Duplicated in PendingOrderState; PendingOrderStateTest keeps them in sync.
+    private const CONFIG_OS_PENDING = 'PENSOPAY_OS_PENDING';
+
+    // Literal names, since the module's translations may not be loaded yet during install.
+    private const PENDING_STATE_NAMES = ['en' => 'Awaiting payment', 'da' => 'Afventer betaling'];
 
     // Without prefix. Duplicated in PaymentAttemptRepository; PaymentAttemptRepositoryTest keeps them in sync.
     private const TABLE_PAYMENT = 'pensopay_payment';
@@ -105,6 +110,7 @@ class Pensopay extends PaymentModule
 
         return parent::install()
             && $this->installTables()
+            && $this->installOrderState()
             && $this->registerHook(self::HOOKS)
             && Configuration::updateValue(self::CONFIG_ENVIRONMENT, 'test')
             && Configuration::updateValue(self::CONFIG_LOG_LEVEL, 'error')
@@ -121,12 +127,52 @@ class Pensopay extends PaymentModule
             Configuration::deleteByName($key);
         }
 
+        // The order state is only hidden: existing orders still use it.
         return Db::getInstance()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_PAYMENT . '`')
+            && Db::getInstance()->update('order_state', ['deleted' => 1], '`module_name` = \'' . pSQL((string) $this->name) . '\'')
             && parent::uninstall();
     }
 
     /**
-     * One row per payment attempt: the order reference sent to pensopay, its cart and the payment ID.
+     * The state orders get when the customer is sent to the payment window. Not paid, and sends no email.
+     */
+    private function installOrderState(): bool
+    {
+        // Reuse the state from an earlier install, so old and new orders share it and merchant renames survive.
+        $existingId = (int) Db::getInstance()->getValue(
+            'SELECT `id_order_state` FROM `' . _DB_PREFIX_ . 'order_state`
+            WHERE `module_name` = \'' . pSQL((string) $this->name) . '\' ORDER BY `id_order_state`',
+            false
+        );
+
+        $state = new OrderState($existingId > 0 ? $existingId : null);
+        if ($existingId <= 0) {
+            $state->name = [];
+            foreach (Language::getIDs(false) as $languageId) {
+                $iso = (string) Language::getIsoById((int) $languageId);
+                $state->name[(int) $languageId] = self::PENDING_STATE_NAMES[$iso] ?? self::PENDING_STATE_NAMES['en'];
+            }
+            $state->module_name = $this->name;
+            $state->color = '#4169E1';
+            $state->send_email = false;
+            $state->paid = false;
+            $state->logable = false;
+            $state->invoice = false;
+            $state->shipped = false;
+            $state->delivery = false;
+            $state->hidden = false;
+            $state->unremovable = true;
+            $state->pdf_invoice = false;
+            $state->pdf_delivery = false;
+        }
+        $state->deleted = false;
+
+        // Order states are global, so the ID is too.
+        return $state->save() && Configuration::updateGlobalValue(self::CONFIG_OS_PENDING, (int) $state->id);
+    }
+
+    /**
+     * One row per payment: the order reference sent to pensopay, its cart and order, and the payment ID.
      */
     private function installTables(): bool
     {
@@ -134,15 +180,16 @@ class Pensopay extends PaymentModule
             'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_PAYMENT . '` (
                 `id_pensopay_payment` INT UNSIGNED NOT NULL AUTO_INCREMENT,
                 `id_cart` INT UNSIGNED NOT NULL,
+                `id_order` INT UNSIGNED NOT NULL,
                 `id_shop` INT UNSIGNED NOT NULL,
                 `reference` VARCHAR(36) NOT NULL,
-                `attempt` INT UNSIGNED NOT NULL,
                 `payment_id` BIGINT UNSIGNED NULL,
                 `date_add` DATETIME NOT NULL,
                 `date_upd` DATETIME NOT NULL,
                 PRIMARY KEY (`id_pensopay_payment`),
                 UNIQUE KEY `reference` (`reference`),
-                KEY `id_cart` (`id_cart`)
+                KEY `id_cart` (`id_cart`),
+                KEY `id_order` (`id_order`)
             ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         );
     }
@@ -233,6 +280,7 @@ class Pensopay extends PaymentModule
             self::CONFIG_MIN_AMOUNT,
             self::CONFIG_MAX_AMOUNT,
             self::CONFIG_METHODS_CACHE,
+            self::CONFIG_OS_PENDING,
         ];
     }
 

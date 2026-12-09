@@ -33,7 +33,7 @@ final class PaymentRequestBuilder
         return new CreatePaymentRequest(
             amount: MinorUnits::fromDecimal($input->total, $currency),
             currency: $currency,
-            orderId: OrderReference::build($input->cartId, $input->attempt, $input->random),
+            orderId: $input->reference,
             locale: WindowLocale::fromPrestaShop($input->locale),
             methods: [$input->method],
             successUrl: $input->successUrl,

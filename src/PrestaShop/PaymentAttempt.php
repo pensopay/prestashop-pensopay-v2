@@ -30,8 +30,8 @@ final class PaymentAttempt
     public function __construct(
         public readonly string $reference,
         public readonly int $cartId,
+        public readonly int $orderId,
         public readonly int $shopId,
-        public readonly int $attempt,
         public readonly ?int $paymentId,
     ) {
     }
