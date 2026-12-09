@@ -35,19 +35,12 @@ class PensopayStatusModuleFrontController extends ModuleFrontController
         $verified = (new ReturnRequestVerifier())->verify(Tools::getValue('id_cart'), Tools::getValue('key'));
 
         // A failed check also says pending, so the endpoint can't be used to probe carts.
-        $status = 'pending';
-        if ($verified !== null) {
-            $status = match (OrderStatusReader::of($verified->order)) {
-                OrderStatus::Paid => 'paid',
-                OrderStatus::Failed => 'failed',
-                OrderStatus::Pending, OrderStatus::None => 'pending',
-            };
-        }
+        $status = $verified === null ? OrderStatus::Pending : OrderStatusReader::of($verified->order);
 
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         header('X-Robots-Tag: noindex');
-        echo json_encode(['status' => $status]);
+        echo json_encode(['status' => $status->pollStatus()]);
         exit;
     }
 }

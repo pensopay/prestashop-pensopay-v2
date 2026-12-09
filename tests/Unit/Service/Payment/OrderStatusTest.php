@@ -42,4 +42,21 @@ final class OrderStatusTest extends TestCase
     {
         self::assertSame($expected, OrderStatus::fromOrderState($state, self::PENDING, self::FAILED));
     }
+
+    /**
+     * @return iterable<string, array{OrderStatus, string}>
+     */
+    public static function pollStatuses(): iterable
+    {
+        yield 'paid' => [OrderStatus::Paid, 'paid'];
+        yield 'failed' => [OrderStatus::Failed, 'failed'];
+        // The polling page keeps waiting; the return page sorts out a missing order on reload.
+        yield 'no order' => [OrderStatus::None, 'pending'];
+    }
+
+    #[DataProvider('pollStatuses')]
+    public function testPollStatusMatchesProcessingScript(OrderStatus $status, string $expected): void
+    {
+        self::assertSame($expected, $status->pollStatus());
+    }
 }

@@ -142,6 +142,12 @@ install_and_check() {
 
   [ -n "$(sql "SHOW TABLES LIKE 'ps_pensopay_payment'")" ] || fail "after install, expected table ps_pensopay_payment"
   echo "OK: $MODULE created its payment table."
+
+  local os_id os_owner
+  os_id="$(sql "SELECT value FROM ps_configuration WHERE name = 'PENSOPAY_OS_PENDING'")"
+  os_owner="$(sql "SELECT module_name FROM ps_order_state WHERE id_order_state = '${os_id}' AND deleted = 0")"
+  [ "$os_owner" = "$MODULE" ] || fail "after install, expected PENSOPAY_OS_PENDING to point to an active $MODULE order state, got '${os_id}'"
+  echo "OK: $MODULE created its awaiting payment order state ($os_id)."
 }
 
 uninstall_and_check() {
@@ -157,6 +163,9 @@ uninstall_and_check() {
   rows="$(sql "SELECT COUNT(*) FROM ps_configuration WHERE name LIKE 'PENSOPAY\\_%'")"
   [ "$rows" = "0" ] || fail "after uninstall, expected no PENSOPAY_ configuration rows, got $rows"
   [ -z "$(sql "SHOW TABLES LIKE 'ps_pensopay_payment'")" ] || fail "after uninstall, expected table ps_pensopay_payment to be dropped"
+  # The state is kept for existing orders, but hidden from the back office.
+  rows="$(sql "SELECT COUNT(*) FROM ps_order_state WHERE module_name = '${MODULE}' AND deleted = 0")"
+  [ "$rows" = "0" ] || fail "after uninstall, expected the $MODULE order state to be marked deleted, got $rows active"
   echo "OK: $MODULE is uninstalled and no hook registrations, configuration or tables remain."
 }
 

@@ -35,6 +35,7 @@ final class CartRestorer
      * @return \Cart|null null when the session belongs to someone else, e.g. the URL was opened in another browser
      *
      * @throws \RuntimeException
+     * @throws \PrestaShopException from Cart::duplicate(), e.g. a database error in debug mode
      */
     public function restore(\Cart $cart): ?\Cart
     {
@@ -45,7 +46,7 @@ final class CartRestorer
         }
 
         $current = $this->context->cart;
-        if ($current instanceof \Cart && \Validate::isLoadedObject($current) && !$current->orderExists() && $current->nbProducts() > 0) {
+        if ($current instanceof \Cart && $this->hasUsableCart()) {
             return $current;
         }
 
@@ -66,5 +67,22 @@ final class CartRestorer
         $this->context->cart = $newCart;
 
         return $newCart;
+    }
+
+    /**
+     * Whether the session cart can go to checkout. Checkout redirects an empty cart again and drops the notifications.
+     */
+    public function hasUsableCart(): bool
+    {
+        $cart = $this->context->cart;
+
+        return $cart instanceof \Cart && \Validate::isLoadedObject($cart) && !$cart->orderExists() && $cart->nbProducts() > 0;
+    }
+
+    public function checkoutUrl(\Link $link): string
+    {
+        return $this->hasUsableCart()
+            ? $link->getPageLink('order', true, null, ['step' => 3])
+            : $link->getPageLink('cart', true, null, ['action' => 'show']);
     }
 }

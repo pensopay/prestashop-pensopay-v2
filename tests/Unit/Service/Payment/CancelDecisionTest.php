@@ -36,11 +36,29 @@ final class CancelDecisionTest extends TestCase
         yield 'card rejected' => [OrderStatus::Pending, PaymentState::Rejected, CancelAction::RestoreFailed];
         yield 'customer cancelled' => [OrderStatus::Pending, PaymentState::Pending, CancelAction::RestoreCancelled];
         yield 'payment lookup failed' => [OrderStatus::Pending, null, CancelAction::RestoreCancelled];
+        yield 'cancel page reloaded' => [OrderStatus::Failed, PaymentState::Canceled, CancelAction::RestoreCancelled];
     }
 
     #[DataProvider('cases')]
     public function testDecides(OrderStatus $local, ?PaymentState $remote, CancelAction $expected): void
     {
         self::assertSame($expected, CancelDecision::decide($local, $remote));
+    }
+
+    /**
+     * @return iterable<string, array{PaymentState|null, bool}>
+     */
+    public static function closing(): iterable
+    {
+        yield 'cancelled at pensopay' => [PaymentState::Canceled, true];
+        yield 'expired' => [PaymentState::Expired, true];
+        yield 'still pending' => [PaymentState::Pending, false];
+        yield 'lookup failed' => [null, false];
+    }
+
+    #[DataProvider('closing')]
+    public function testClosesOrderOnlyWhenPaymentCannotComplete(?PaymentState $remote, bool $expected): void
+    {
+        self::assertSame($expected, CancelDecision::closesOrder($remote));
     }
 }

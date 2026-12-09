@@ -93,13 +93,14 @@ class PensopayReturnModuleFrontController extends ModuleFrontController
 
         if ($action === ReturnAction::Failed) {
             // The order was cancelled, e.g. by the cancel page in another tab: same outcome as a failed payment.
+            $restorer = new CartRestorer($this->context);
             try {
-                (new CartRestorer($this->context))->restore($verified->cart);
+                $restorer->restore($verified->cart);
             } catch (RuntimeException|PrestaShopException $e) {
                 ClientFactory::createLogger()->error('Could not restore cart after failed pensopay payment', ['cart' => (int) $verified->cart->id, 'message' => $e->getMessage()]);
             }
             $this->errors[] = $messages->paymentFailed();
-            $this->redirectWithNotifications($link->getPageLink('order', true, null, ['step' => 3]));
+            $this->redirectWithNotifications($restorer->checkoutUrl($link));
 
             return;
         }

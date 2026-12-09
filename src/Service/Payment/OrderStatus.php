@@ -45,4 +45,16 @@ enum OrderStatus: string
             default => self::Paid,
         };
     }
+
+    /**
+     * The status endpoint's answer; views/js/processing.js reloads on paid or failed.
+     */
+    public function pollStatus(): string
+    {
+        return match ($this) {
+            self::Paid => 'paid',
+            self::Failed => 'failed',
+            self::Pending, self::None => 'pending',
+        };
+    }
 }

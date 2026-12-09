@@ -39,4 +39,13 @@ final class CancelDecision
 
         return $remote === PaymentState::Rejected ? CancelAction::RestoreFailed : CancelAction::RestoreCancelled;
     }
+
+    /**
+     * Whether the local order may be cancelled: only once pensopay says the payment can no longer complete.
+     * Unknown or still pending leaves the order for the callback, so a late payment never lands on a cancelled order.
+     */
+    public static function closesOrder(?PaymentState $remote): bool
+    {
+        return in_array($remote, [PaymentState::Canceled, PaymentState::Rejected, PaymentState::Expired], true);
+    }
 }
