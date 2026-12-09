@@ -47,7 +47,7 @@ final class CancelHandler
     public function handle(VerifiedReturn $verified, \Order $order): CancelAction
     {
         $local = OrderStatusReader::of($order);
-        $paymentId = $this->attempts->findLatestByCart((int) $verified->cart->id)?->paymentId;
+        $paymentId = $this->attempts->findByReference((string) $order->reference)?->paymentId;
         $remote = $paymentId !== null ? $this->fetchState($paymentId) : null;
 
         $action = CancelDecision::decide($local, $remote);
@@ -65,7 +65,7 @@ final class CancelHandler
         }
 
         $this->closeOrder($order, $remote);
-        $this->restoreCart($verified->cart);
+        (new CartRestorer($this->context))->restoreOrLog($verified->cart, 'cancelled pensopay payment');
 
         return $action;
     }
@@ -116,15 +116,6 @@ final class CancelHandler
             (new PendingOrderCanceller())->cancel((string) $order->reference);
         } catch (\PrestaShopException $e) {
             ClientFactory::createLogger()->error('Could not cancel order', ['reference' => (string) $order->reference, 'message' => $e->getMessage()]);
-        }
-    }
-
-    private function restoreCart(\Cart $cart): void
-    {
-        try {
-            (new CartRestorer($this->context))->restore($cart);
-        } catch (\RuntimeException|\PrestaShopException $e) {
-            ClientFactory::createLogger()->error('Could not restore cart after cancelled pensopay payment', ['cart' => (int) $cart->id, 'message' => $e->getMessage()]);
         }
     }
 }

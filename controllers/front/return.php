@@ -12,7 +12,6 @@
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  */
 use PensoPay\PrestaShop\PrestaShop\CartRestorer;
-use PensoPay\PrestaShop\PrestaShop\ClientFactory;
 use PensoPay\PrestaShop\PrestaShop\OrderStatusReader;
 use PensoPay\PrestaShop\PrestaShop\ReturnMessages;
 use PensoPay\PrestaShop\PrestaShop\ReturnRequestVerifier;
@@ -80,13 +79,9 @@ class PensopayReturnModuleFrontController extends ModuleFrontController
             return;
         }
 
-        if ($action === ReturnAction::Confirmation && $verified->order !== null) {
-            Tools::redirect($link->getPageLink('order-confirmation', true, null, [
-                'id_cart' => (int) $verified->cart->id,
-                'id_module' => (int) $this->module->id,
-                'id_order' => (int) $verified->order->id,
-                'key' => (string) $verified->order->secure_key,
-            ]));
+        $confirmationUrl = $verified->confirmationUrl($link, (int) $this->module->id);
+        if ($action === ReturnAction::Confirmation && $confirmationUrl !== null) {
+            Tools::redirect($confirmationUrl);
 
             return;
         }
@@ -94,11 +89,7 @@ class PensopayReturnModuleFrontController extends ModuleFrontController
         if ($action === ReturnAction::Failed) {
             // The order was cancelled, e.g. by the cancel page in another tab: same outcome as a failed payment.
             $restorer = new CartRestorer($this->context);
-            try {
-                $restorer->restore($verified->cart);
-            } catch (RuntimeException|PrestaShopException $e) {
-                ClientFactory::createLogger()->error('Could not restore cart after failed pensopay payment', ['cart' => (int) $verified->cart->id, 'message' => $e->getMessage()]);
-            }
+            $restorer->restoreOrLog($verified->cart, 'failed pensopay payment');
             $this->errors[] = $messages->paymentFailed();
             $this->redirectWithNotifications($restorer->checkoutUrl($link));
 

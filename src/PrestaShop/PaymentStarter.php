@@ -138,9 +138,9 @@ final class PaymentStarter
     // Orders are never reused: cancel this one and give the customer a copy of the cart, so a retry gets a new order.
     private function abandonOrder(\Cart $cart, string $reference): PaymentStartResult
     {
+        // Separate, so the customer still gets the cart back when the order can't be cancelled.
         try {
             (new PendingOrderCanceller())->cancel($reference);
-            (new CartRestorer($this->context))->restore($cart);
         } catch (\RuntimeException|\PrestaShopException $e) {
             ClientFactory::createLogger()->error('Could not cancel order after failed pensopay payment', [
                 'error' => $e::class,
@@ -148,6 +148,8 @@ final class PaymentStarter
                 'reference' => $reference,
             ]);
         }
+
+        (new CartRestorer($this->context))->restoreOrLog($cart, 'failed pensopay payment');
 
         return PaymentStartResult::failed($this->apiFailureMessage());
     }

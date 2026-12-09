@@ -30,24 +30,39 @@ final class CartRestorer
     }
 
     /**
-     * Does nothing when the session already has a usable cart, e.g. the copy from an earlier visit to the same URL.
+     * The customer still gets a message on failure, only without their cart, so callers go on either way.
+     * Does nothing when the session already has a usable cart, e.g. the copy from an earlier visit to the same URL,
+     * or when the session belongs to someone else, e.g. the URL was opened in another browser.
      *
-     * @return \Cart|null null when the session belongs to someone else, e.g. the URL was opened in another browser
-     *
+     * @param string $reason ends the log message, e.g. "failed pensopay payment"
+     */
+    public function restoreOrLog(\Cart $cart, string $reason): void
+    {
+        try {
+            $this->restore($cart);
+        } catch (\RuntimeException|\PrestaShopException $e) {
+            ClientFactory::createLogger()->error('Could not restore cart after ' . $reason, [
+                'error' => $e::class,
+                'message' => $e->getMessage(),
+                'cart' => (int) $cart->id,
+            ]);
+        }
+    }
+
+    /**
      * @throws \RuntimeException
      * @throws \PrestaShopException from Cart::duplicate(), e.g. a database error in debug mode
      */
-    public function restore(\Cart $cart): ?\Cart
+    private function restore(\Cart $cart): void
     {
         // Core keeps a cart's customer in a logged-out session, which would expose their addresses.
         $customer = $this->context->customer;
         if (!$customer instanceof \Customer || (int) $customer->id <= 0 || (int) $customer->id !== (int) $cart->id_customer) {
-            return null;
+            return;
         }
 
-        $current = $this->context->cart;
-        if ($current instanceof \Cart && $this->hasUsableCart()) {
-            return $current;
+        if ($this->hasUsableCart()) {
+            return;
         }
 
         $copy = $cart->duplicate();
@@ -65,8 +80,6 @@ final class CartRestorer
         $cookie->__set('id_cart', (int) $newCart->id);
         $cookie->write();
         $this->context->cart = $newCart;
-
-        return $newCart;
     }
 
     /**

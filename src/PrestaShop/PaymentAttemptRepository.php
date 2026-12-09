@@ -72,12 +72,6 @@ final class PaymentAttemptRepository
         return $this->findOne('`reference` = \'' . pSQL($reference) . '\'');
     }
 
-    // A cart has one order and so one payment; the newest row wins if an earlier run left a stray one.
-    public function findLatestByCart(int $cartId): ?PaymentAttempt
-    {
-        return $this->findOne('`id_cart` = ' . (int) $cartId . ' ORDER BY `id_pensopay_payment` DESC');
-    }
-
     /**
      * @param string $where escaped SQL after WHERE
      */

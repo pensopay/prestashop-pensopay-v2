@@ -64,7 +64,8 @@ fail() {
   exit 1
 }
 
-shop_exec() { "${COMPOSE[@]}" exec -T "$SVC" "$@"; }
+# As the web server's user: files that PHP creates as root (var/cache) would break the shop afterwards.
+shop_exec() { "${COMPOSE[@]}" exec -T -u www-data "$SVC" "$@"; }
 sql() { "${COMPOSE[@]}" exec -T -e MYSQL_PWD=prestashop "$DB" mariadb -uroot prestashop -Nse "$1"; }
 
 # Prints the module's `active` value, or nothing if the module is not installed.

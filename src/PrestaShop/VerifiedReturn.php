@@ -33,4 +33,23 @@ final class VerifiedReturn
         public readonly ?\Order $order,
     ) {
     }
+
+    /**
+     * Core's order-confirmation page checks key and id_module against the order, so build it only here.
+     *
+     * @return string|null null when the cart has no order
+     */
+    public function confirmationUrl(\Link $link, int $moduleId): ?string
+    {
+        if ($this->order === null) {
+            return null;
+        }
+
+        return $link->getPageLink('order-confirmation', true, null, [
+            'id_cart' => (int) $this->cart->id,
+            'id_module' => $moduleId,
+            'id_order' => (int) $this->order->id,
+            'key' => (string) $this->order->secure_key,
+        ]);
+    }
 }

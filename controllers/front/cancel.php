@@ -52,13 +52,9 @@ class PensopayCancelModuleFrontController extends ModuleFrontController
         }
 
         $action = (new CancelHandler($module, $this->context))->handle($verified, $verified->order);
-        if ($action === CancelAction::Confirmation) {
-            Tools::redirect($link->getPageLink('order-confirmation', true, null, [
-                'id_cart' => (int) $verified->cart->id,
-                'id_module' => (int) $module->id,
-                'id_order' => (int) $verified->order->id,
-                'key' => (string) $verified->order->secure_key,
-            ]));
+        $confirmationUrl = $verified->confirmationUrl($link, (int) $module->id);
+        if ($action === CancelAction::Confirmation && $confirmationUrl !== null) {
+            Tools::redirect($confirmationUrl);
 
             return;
         }
