@@ -30,10 +30,25 @@ final class CartRestorer
     }
 
     /**
+     * Does nothing when the session already has a usable cart, e.g. the copy from an earlier visit to the same URL.
+     *
+     * @return \Cart|null null when the session belongs to someone else, e.g. the URL was opened in another browser
+     *
      * @throws \RuntimeException
      */
-    public function restore(\Cart $cart): \Cart
+    public function restore(\Cart $cart): ?\Cart
     {
+        // Core keeps a cart's customer in a logged-out session, which would expose their addresses.
+        $customer = $this->context->customer;
+        if (!$customer instanceof \Customer || (int) $customer->id <= 0 || (int) $customer->id !== (int) $cart->id_customer) {
+            return null;
+        }
+
+        $current = $this->context->cart;
+        if ($current instanceof \Cart && \Validate::isLoadedObject($current) && !$current->orderExists() && $current->nbProducts() > 0) {
+            return $current;
+        }
+
         $copy = $cart->duplicate();
         if (!is_array($copy) || !$copy['success'] || !$copy['cart'] instanceof \Cart) {
             throw new \RuntimeException('Could not copy cart ' . (int) $cart->id);

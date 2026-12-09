@@ -40,4 +40,24 @@
       </trans-unit>
     </body>
   </file>
+  <file original="src/PrestaShop/ReturnMessages.php" source-language="en-US" target-language="da-DK" datatype="plaintext">
+    <body>
+      <trans-unit id="06a42876171856eaee7e526965fbe53d">
+        <source>Payment was cancelled.</source>
+        <target>Betalingen blev annulleret.</target>
+      </trans-unit>
+      <trans-unit id="23b9a25191b0e5b07f6dbb8a87561643">
+        <source>Payment failed, please try again or choose another payment method.</source>
+        <target>Betalingen mislykkedes. Prøv venligst igen, eller vælg en anden betalingsmetode.</target>
+      </trans-unit>
+      <trans-unit id="47544827d0a26084efed87b4191b9002">
+        <source>Processing your payment…</source>
+        <target>Behandler din betaling…</target>
+      </trans-unit>
+      <trans-unit id="c74cf6242acd082063a7200ff126e090">
+        <source>Your payment was received and your order is being processed. You will receive a confirmation email.</source>
+        <target>Din betaling er modtaget, og din ordre bliver behandlet. Du modtager en bekræftelse på e-mail.</target>
+      </trans-unit>
+    </body>
+  </file>
 </xliff>
