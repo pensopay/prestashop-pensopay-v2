@@ -306,7 +306,8 @@ class Pensopay extends PaymentModule
         /** @var Context|null $context */
         $context = $this->context;
         $controller = $params['controller'] ?? null;
-        if (!$context instanceof Context || !$controller instanceof FrontController) {
+        // Not AJAX, e.g. add to cart: it would get the cancel page's redirect instead of its JSON.
+        if (!$context instanceof Context || !$controller instanceof FrontController || $controller->ajax || Tools::getIsset('ajax')) {
             return;
         }
 
@@ -318,7 +319,10 @@ class Pensopay extends PaymentModule
             return;
         }
 
-        (new PendingCartRecovery($this, $context))->recover($controller, !$isPaymentPage);
+        $cancelUrl = (new PendingCartRecovery($this, $context))->cancelUrl();
+        if ($cancelUrl !== null) {
+            Tools::redirect($cancelUrl);
+        }
     }
 
     /**

@@ -15,21 +15,19 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\PrestaShop;
 
-use PensoPay\PrestaShop\Service\Payment\CancelAction;
-use PensoPay\PrestaShop\Service\Payment\OrderStatus;
-
 if (!defined('_PS_VERSION_')) {
     exit;
 }
 
 /**
  * Browser back from the payment window skips the cancel URL, and core drops the session cart because it has an order.
- * This treats that visit like a cancel, so the customer gets their cart back.
+ * This sends the customer to the cancel page instead, so back works exactly like the cancel button.
  */
 final class PendingCartRecovery
 {
-    // The cookie is encrypted, and the cart is still checked against the session customer's secure key.
-    private const COOKIE_KEY = 'pensopay_pending_cart';
+    // The cookie is encrypted, and the cancel page still checks the cart against the session customer's secure key.
+    // CartRestorer removes it once the cart is back.
+    public const COOKIE_KEY = 'pensopay_pending_cart';
 
     public function __construct(
         private readonly \PaymentModule $module,
@@ -50,57 +48,32 @@ final class PendingCartRecovery
     }
 
     /**
-     * Does nothing unless the session has no usable cart and the remembered order still awaits payment.
-     * Redirects to the confirmation page when the payment went through after all.
+     * Only redirects; the cancel page does the work. Doing it here and then rendering the checkout in the same
+     * request made that response heavy enough to fail behind a proxy (502).
      *
-     * @param bool $showMessage false where the page goes on to start a new payment right away
+     * @return string|null the cancel page URL, or null when there is nothing to recover
      */
-    public function recover(\FrontController $controller, bool $showMessage): void
+    public function cancelUrl(): ?string
     {
         $cookie = $this->context->cookie;
         $link = $this->context->link;
         $customer = $this->context->customer;
         if (!$cookie instanceof \Cookie || !$link instanceof \Link || !$customer instanceof \Customer) {
-            return;
+            return null;
         }
 
         $cartId = (int) $cookie->__get(self::COOKIE_KEY);
         if ($cartId <= 0 || (new CartRestorer($this->context))->hasUsableCart()) {
-            return;
+            return null;
         }
 
-        // Once only: whatever happens below, a later visit must not act on the same cart again.
+        // Once only, so a cancel page that can't restore the cart never sends the customer back here in a loop.
         $cookie->__unset(self::COOKIE_KEY);
         $cookie->write();
 
-        try {
-            $verified = (new ReturnRequestVerifier())->verify($cartId, (string) $customer->secure_key);
-            $order = $verified?->order;
-            if ($verified === null || $order === null || $order->module !== $this->module->name || OrderStatusReader::of($order) !== OrderStatus::Pending) {
-                return;
-            }
-
-            $action = (new CancelHandler($this->module, $this->context))->handle($verified, $order);
-        } catch (\RuntimeException|\PrestaShopException $e) {
-            ClientFactory::createLogger()->error('Could not recover cart after browser back from pensopay', [
-                'error' => $e::class,
-                'message' => $e->getMessage(),
-                'cart' => $cartId,
-            ]);
-
-            return;
-        }
-
-        $confirmationUrl = $verified->confirmationUrl($link, (int) $this->module->id);
-        if ($action === CancelAction::Confirmation && $confirmationUrl !== null) {
-            \Tools::redirect($confirmationUrl);
-
-            return;
-        }
-
-        if ($showMessage) {
-            $messages = new ReturnMessages($this->context);
-            $controller->errors[] = $action === CancelAction::RestoreFailed ? $messages->paymentFailed() : $messages->paymentCancelled();
-        }
+        return $link->getModuleLink((string) $this->module->name, 'cancel', [
+            'id_cart' => $cartId,
+            'key' => (string) $customer->secure_key,
+        ], true);
     }
 }

@@ -40,14 +40,27 @@ final class PendingOrderCanceller
 
         foreach (\Order::getByReference($reference) as $order) {
             if ($order instanceof \Order && (int) $order->current_state === $pendingStateId) {
-                // Saved before the state change, which updates the same order object.
                 if ($note !== null) {
                     $order->note = trim($order->note . "\n" . $note);
-                    $order->update();
                 }
-                // Through core, so stock is restored and the customer is emailed as for any cancellation.
-                $order->setCurrentState($cancelledStateId);
+                $this->cancelWithoutEmail($order, $cancelledStateId);
             }
         }
+    }
+
+    /**
+     * Order::setCurrentState() without its email: the awaiting-payment state sends none, so the customer never
+     * heard of this order and an "order canceled" email would only confuse. Core still restores stock and runs hooks.
+     *
+     * @throws \PrestaShopException
+     */
+    private function cancelWithoutEmail(\Order $order, int $cancelledStateId): void
+    {
+        $history = new \OrderHistory();
+        $history->id_order = (int) $order->id;
+        // A pending order has no invoice, so core reuses its payments, as setCurrentState() would.
+        $history->changeIdOrderState($cancelledStateId, $order, !$order->hasInvoice());
+        $order->update();
+        $history->add();
     }
 }

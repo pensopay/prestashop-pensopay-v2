@@ -78,6 +78,8 @@ final class CartRestorer
         // The copy keeps id_customer and id_guest, so this works for guests too.
         // Cookie values are magic properties; __set() tells PHPStan so.
         $cookie->__set('id_cart', (int) $newCart->id);
+        // Restored, so browser back must not restore it again. Same write: each write() adds a whole Set-Cookie header.
+        $cookie->__unset(PendingCartRecovery::COOKIE_KEY);
         $cookie->write();
         $this->context->cart = $newCart;
     }
