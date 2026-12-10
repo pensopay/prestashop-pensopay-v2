@@ -54,6 +54,7 @@ final class Payment
         public readonly ?bool $autocapture,
         public readonly array $variables,
         public readonly ?string $method,
+        public readonly ?string $brand,
         public readonly ?string $createdAt,
     ) {
     }
@@ -91,6 +92,7 @@ final class Payment
             $data['autocapture'] ?? null,
             $variables,
             $data['payment_details']['method'] ?? null,
+            $data['payment_details']['brand'] ?? null,
             $data['created_at'] ?? null,
         );
     }
@@ -170,8 +172,10 @@ final class Payment
             if (!is_array($data['payment_details'])) {
                 return 'Payment field "payment_details" is not an object.';
             }
-            if (isset($data['payment_details']['method']) && !is_string($data['payment_details']['method'])) {
-                return 'Payment field "payment_details.method" is not a string.';
+            foreach (['method', 'brand'] as $field) {
+                if (isset($data['payment_details'][$field]) && !is_string($data['payment_details'][$field])) {
+                    return sprintf('Payment field "payment_details.%s" is not a string.', $field);
+                }
             }
         }
 

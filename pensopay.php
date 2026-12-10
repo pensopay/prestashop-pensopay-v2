@@ -12,6 +12,7 @@
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  */
 use PensoPay\PrestaShop\PrestaShop\PaymentOptionsProvider;
+use PensoPay\PrestaShop\PrestaShop\PaymentReturnRenderer;
 use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
 
 if (!defined('_PS_VERSION_')) {
@@ -227,7 +228,15 @@ class Pensopay extends PaymentModule
             return '';
         }
 
-        return '';
+        /** @var Context|null $context */
+        $context = $this->context;
+        $order = $params['order'] ?? null;
+        // Core calls this hook for every payment module, so skip orders paid with others.
+        if (!$context instanceof Context || !$order instanceof Order || $order->module !== $this->name) {
+            return '';
+        }
+
+        return (new PaymentReturnRenderer($this, $context))->render($order);
     }
 
     /**
@@ -260,6 +269,25 @@ class Pensopay extends PaymentModule
         if (!self::isPhpVersionSupported()) {
             return;
         }
+
+        /** @var Context|null $context */
+        $context = $this->context;
+        $controller = $context instanceof Context ? $context->controller : null;
+        if (!$controller instanceof FrontController) {
+            return;
+        }
+
+        // Only where the module renders markup: the confirmation page and its own pages.
+        $isOwnPage = $controller instanceof ModuleFrontController && $controller->module->name === $this->name;
+        if ($controller->php_self !== 'order-confirmation' && !$isOwnPage) {
+            return;
+        }
+
+        $controller->registerStylesheet(
+            'modules-pensopay-front',
+            'modules/' . $this->name . '/views/css/front.css',
+            ['media' => 'all', 'priority' => 200]
+        );
     }
 
     /**

@@ -60,4 +60,40 @@
       </trans-unit>
     </body>
   </file>
+  <file original="src/PrestaShop/PaymentReturnRenderer.php" source-language="en-US" target-language="da-DK" datatype="plaintext">
+    <body>
+      <trans-unit id="ab116d52ec2aa15f6cc3c5ff66deb399">
+        <source>Payment details</source>
+        <target>Betalingsoplysninger</target>
+      </trans-unit>
+      <trans-unit id="1d565b9e5303987bb1b1938d5d458bca">
+        <source>Card</source>
+        <target>Kort</target>
+      </trans-unit>
+      <trans-unit id="046b7b5293a48e3b625203ff146bea78">
+        <source>Authorized – the amount will be charged when your order is shipped</source>
+        <target>Godkendt – beløbet trækkes, når din ordre afsendes</target>
+      </trans-unit>
+      <trans-unit id="b8786828a1c422c20e2ce788075a732a">
+        <source>Captured</source>
+        <target>Trukket</target>
+      </trans-unit>
+      <trans-unit id="f0aaaae189e9c7711931a65ffcd22543">
+        <source>Payment method</source>
+        <target>Betalingsmetode</target>
+      </trans-unit>
+      <trans-unit id="ac2f3faa8d9b2d545e021b7e417957fc">
+        <source>Transaction reference</source>
+        <target>Transaktionsreference</target>
+      </trans-unit>
+      <trans-unit id="59758c8f7f9cbef6939ca9991aaa8939">
+        <source>Payment status</source>
+        <target>Betalingsstatus</target>
+      </trans-unit>
+      <trans-unit id="54ae692ae52042982ba0c49b1a77012a">
+        <source>Your payment has been received.</source>
+        <target>Din betaling er modtaget.</target>
+      </trans-unit>
+    </body>
+  </file>
 </xliff>

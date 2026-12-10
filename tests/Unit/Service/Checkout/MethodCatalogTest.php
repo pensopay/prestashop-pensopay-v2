@@ -16,6 +16,7 @@ declare(strict_types=1);
 namespace PensoPay\PrestaShop\Tests\Unit\Service\Checkout;
 
 use PensoPay\PrestaShop\Service\Checkout\MethodCatalog;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class MethodCatalogTest extends TestCase
@@ -36,6 +37,25 @@ final class MethodCatalogTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         MethodCatalog::logos('klarna');
+    }
+
+    /**
+     * @return iterable<string, array{string, string|null, string|null}>
+     */
+    public static function labels(): iterable
+    {
+        yield 'card with known brand' => ['card', 'visa', 'Visa'];
+        yield 'card brand with separator' => ['card', 'American-Express', 'American Express'];
+        yield 'card with unknown brand' => ['card', 'unionpay', null];
+        yield 'card without brand' => ['card', null, null];
+        yield 'single-brand method' => ['mobilepay', null, 'MobilePay'];
+        yield 'unknown method' => ['viabill', null, 'Viabill'];
+    }
+
+    #[DataProvider('labels')]
+    public function testLabel(string $method, ?string $brand, ?string $expected): void
+    {
+        self::assertSame($expected, MethodCatalog::label($method, $brand));
     }
 
     // The translation extractor only finds literal strings, so the provider must spell out each default CTA.

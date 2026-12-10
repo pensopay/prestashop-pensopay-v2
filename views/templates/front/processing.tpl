@@ -14,10 +14,11 @@
 
 {block name='page_content'}
   <section id="pensopay-processing"
+           class="pensopay-processing"
            data-status-url="{$pensopay_status_url|escape:'html':'UTF-8'}"
            data-interval="{$pensopay_poll_interval|intval}"
            data-tries="{$pensopay_poll_tries|intval}">
-    <p class="h4 pensopay-processing-waiting">{$pensopay_processing_text|escape:'html':'UTF-8'}</p>
+    <p class="pensopay-processing__title pensopay-processing-waiting">{$pensopay_processing_text|escape:'html':'UTF-8'}</p>
     <p class="pensopay-processing-timeout" hidden>{$pensopay_timeout_text|escape:'html':'UTF-8'}</p>
     <noscript><p>{$pensopay_timeout_text|escape:'html':'UTF-8'}</p></noscript>
   </section>

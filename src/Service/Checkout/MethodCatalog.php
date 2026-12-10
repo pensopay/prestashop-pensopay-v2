@@ -67,6 +67,31 @@ final class MethodCatalog
     }
 
     /**
+     * Brand name to show the customer after payment, e.g. "Visa" for a card paid with Visa.
+     * Unknown methods are shown as their API name, since brand names aren't translated.
+     *
+     * @param string|null $brand payment_details.brand from the API, e.g. "visa"
+     *
+     * @return string|null null for a card without a known brand; the caller shows a translated "Card"
+     */
+    public static function label(string $method, ?string $brand): ?string
+    {
+        if (!isset(self::METHODS[$method])) {
+            return ucfirst($method);
+        }
+
+        $logos = self::METHODS[$method]['logos'];
+        if (count($logos) === 1) {
+            return reset($logos);
+        }
+
+        // Logo files are named after the brand, so "american-express" matches americanexpress.svg.
+        $key = preg_replace('/[^a-z0-9]/', '', strtolower((string) $brand)) . '.svg';
+
+        return $logos[$key] ?? null;
+    }
+
+    /**
      * English source string. The provider translates it with literal trans() calls so the extractor finds them.
      */
     public static function defaultCta(string $method): string

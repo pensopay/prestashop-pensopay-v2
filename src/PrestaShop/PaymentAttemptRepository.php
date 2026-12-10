@@ -72,6 +72,12 @@ final class PaymentAttemptRepository
         return $this->findOne('`reference` = \'' . pSQL($reference) . '\'');
     }
 
+    // Each attempt gets its own order, but the newest row wins should a retry ever reuse one.
+    public function findByOrderId(int $orderId): ?PaymentAttempt
+    {
+        return $this->findOne('`id_order` = ' . (int) $orderId . ' ORDER BY `id_pensopay_payment` DESC');
+    }
+
     /**
      * @param string $where escaped SQL after WHERE
      */

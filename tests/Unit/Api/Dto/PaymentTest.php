@@ -48,6 +48,7 @@ final class PaymentTest extends TestCase
         self::assertSame('https://pay.pensopay.com/9b2f6a7e-1c3d-4e5f-8a9b-0c1d2e3f4a5b', $payment->link);
         self::assertSame(['ps_order_id' => '42', 'ps_order_reference' => 'XKBKNABJK'], $payment->variables);
         self::assertSame('card', $payment->method);
+        self::assertSame('visa', $payment->brand);
     }
 
     public function testHoldsNoCustomerData(): void
@@ -76,6 +77,7 @@ final class PaymentTest extends TestCase
         self::assertSame(0, $payment->cardFee);
         self::assertSame([], $payment->variables);
         self::assertNull($payment->method);
+        self::assertNull($payment->brand);
     }
 
     /**
@@ -110,6 +112,7 @@ final class PaymentTest extends TestCase
         yield 'state missing' => [['state' => null]];
         yield 'non-string variable' => [['variables' => ['ps_order_id' => 42]]];
         yield 'method not a string' => [['payment_details' => ['method' => 1]]];
+        yield 'brand not a string' => [['payment_details' => ['method' => 'card', 'brand' => ['visa']]]];
     }
 
     /**

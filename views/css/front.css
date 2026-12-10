@@ -1,0 +1,57 @@
+/**
+ * NOTICE OF LICENSE
+ *
+ * This source file is subject to the Academic Free License version 3.0
+ * that is bundled with this package in the file LICENSE.
+ * It is also available through the world-wide-web at this URL:
+ * https://opensource.org/licenses/AFL-3.0
+ *
+ * @author    Pensopay <support@pensopay.com>
+ * @copyright Since 2026 Pensopay
+ * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
+ */
+
+/* Every rule starts with .pensopay- so nothing leaks into the theme. Colours and fonts come from the theme. */
+
+.pensopay-payment-return {
+  margin: 1rem 0;
+}
+
+.pensopay-payment-return__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.pensopay-payment-return__message {
+  margin: 0;
+}
+
+.pensopay-payment-return__details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.pensopay-payment-return__details dt {
+  font-weight: 600;
+}
+
+.pensopay-payment-return__details dd {
+  margin: 0;
+}
+
+.pensopay-processing {
+  padding: 2rem 0;
+  text-align: center;
+}
+
+.pensopay-processing__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+/* Some themes give [hidden] a display value, which would show the timeout text too early. */
+.pensopay-processing [hidden] {
+  display: none;
+}
