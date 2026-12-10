@@ -43,7 +43,8 @@ WAIT_SECONDS="${WAIT_SECONDS:-600}"
 LEGACY_PHP_TAG="${LEGACY_PHP_TAG:-}"
 
 # Keep in sync with Pensopay::HOOKS in pensopay.php. Sorted, to compare with the query output.
-EXPECTED_HOOKS="actionFrontControllerSetMedia
+EXPECTED_HOOKS="actionFrontControllerInitAfter
+actionFrontControllerSetMedia
 actionOrderStatusUpdate
 displayAdminOrderMain
 displayPaymentReturn
