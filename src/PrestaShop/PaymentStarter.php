@@ -105,6 +105,8 @@ final class PaymentStarter
             return $this->abandonOrder($cart, $reference);
         }
 
+        (new PendingCartRecovery($this->module, $this->context))->remember($cart);
+
         return PaymentStartResult::redirect($payment->link);
     }
 

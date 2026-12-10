@@ -101,6 +101,15 @@ final class CancelHandler
         return $this->client ??= ClientFactory::create((string) $this->module->version);
     }
 
+    // Core has no "cancelled by customer" state that also returns stock, so the merchant gets a note instead.
+    // In the shop's default language, since the customer's may differ.
+    private function cancelNote(): string
+    {
+        $language = new \Language((int) \Configuration::get('PS_LANG_DEFAULT'));
+
+        return $this->context->getTranslator()->trans('Canceled by the customer in the pensopay payment window.', [], 'Modules.Pensopay.Admin', (string) $language->locale ?: null);
+    }
+
     private function closeOrder(\Order $order, ?PaymentState $remote): void
     {
         if (!CancelDecision::closesOrder($remote)) {
@@ -113,7 +122,7 @@ final class CancelHandler
         }
 
         try {
-            (new PendingOrderCanceller())->cancel((string) $order->reference);
+            (new PendingOrderCanceller())->cancel((string) $order->reference, $this->cancelNote());
         } catch (\PrestaShopException $e) {
             ClientFactory::createLogger()->error('Could not cancel order', ['reference' => (string) $order->reference, 'message' => $e->getMessage()]);
         }

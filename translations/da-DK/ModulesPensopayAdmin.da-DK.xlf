@@ -16,4 +16,12 @@
       </trans-unit>
     </body>
   </file>
+  <file original="src/PrestaShop/CancelHandler.php" source-language="en-US" target-language="da-DK" datatype="plaintext">
+    <body>
+      <trans-unit id="aa5b76b462c707d57ccd587928b92c0c">
+        <source>Canceled by the customer in the pensopay payment window.</source>
+        <target>Annulleret af kunden i pensopay-betalingsvinduet.</target>
+      </trans-unit>
+    </body>
+  </file>
 </xliff>

@@ -28,16 +28,23 @@ final class PendingOrderCanceller
      * A split cart gives several orders with one reference; all of them are cancelled.
      * Orders in any other state are left alone, so a paid order is never overwritten.
      *
+     * @param string|null $note added to the order's internal note, which only the merchant sees
+     *
      * @throws \RuntimeException when the pending state is not installed
      * @throws \PrestaShopException
      */
-    public function cancel(string $reference): void
+    public function cancel(string $reference, ?string $note = null): void
     {
         $pendingStateId = PendingOrderState::id();
         $cancelledStateId = (int) \Configuration::get('PS_OS_CANCELED');
 
         foreach (\Order::getByReference($reference) as $order) {
             if ($order instanceof \Order && (int) $order->current_state === $pendingStateId) {
+                // Saved before the state change, which updates the same order object.
+                if ($note !== null) {
+                    $order->note = trim($order->note . "\n" . $note);
+                    $order->update();
+                }
                 // Through core, so stock is restored and the customer is emailed as for any cancellation.
                 $order->setCurrentState($cancelledStateId);
             }

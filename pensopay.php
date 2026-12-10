@@ -13,6 +13,7 @@
  */
 use PensoPay\PrestaShop\PrestaShop\PaymentOptionsProvider;
 use PensoPay\PrestaShop\PrestaShop\PaymentReturnRenderer;
+use PensoPay\PrestaShop\PrestaShop\PendingCartRecovery;
 use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
 
 if (!defined('_PS_VERSION_')) {
@@ -69,13 +70,14 @@ class Pensopay extends PaymentModule
         'displayAdminOrderMain',
         'actionOrderStatusUpdate',
         'actionFrontControllerSetMedia',
+        'actionFrontControllerInitAfter',
     ];
 
     public function __construct()
     {
         $this->name = 'pensopay';
         $this->tab = 'payments_gateways';
-        $this->version = '0.1.2';
+        $this->version = '0.1.3';
         $this->author = 'Pensopay A/S';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = ['min' => '8.1.0', 'max' => _PS_VERSION_];
@@ -288,6 +290,35 @@ class Pensopay extends PaymentModule
             'modules/' . $this->name . '/views/css/front.css',
             ['media' => 'all', 'priority' => 200]
         );
+    }
+
+    /**
+     * Runs after core dropped a session cart that already has an order, e.g. after browser back from the payment window.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function hookActionFrontControllerInitAfter(array $params): void
+    {
+        if (!self::isPhpVersionSupported()) {
+            return;
+        }
+
+        /** @var Context|null $context */
+        $context = $this->context;
+        $controller = $params['controller'] ?? null;
+        if (!$context instanceof Context || !$controller instanceof FrontController) {
+            return;
+        }
+
+        // The payment page too: a checkout page restored from the browser cache posts there with the dropped cart.
+        $isPaymentPage = $controller instanceof ModuleFrontController
+            && $controller->module->name === $this->name
+            && Dispatcher::getInstance()->getController() === 'payment';
+        if (!$isPaymentPage && !in_array($controller->php_self, ['cart', 'order'], true)) {
+            return;
+        }
+
+        (new PendingCartRecovery($this, $context))->recover($controller, !$isPaymentPage);
     }
 
     /**
