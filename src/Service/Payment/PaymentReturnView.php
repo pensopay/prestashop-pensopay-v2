@@ -39,7 +39,6 @@ final class PaymentReturnView
         public readonly bool $pending,
         public readonly ?string $methodLabel,
         public readonly bool $card,
-        public readonly ?string $reference,
         public readonly ?string $status,
     ) {
     }
@@ -52,7 +51,7 @@ final class PaymentReturnView
     public static function create(OrderStatus $orderStatus, ?Payment $payment): ?self
     {
         return match ($orderStatus) {
-            OrderStatus::Pending => new self(true, null, false, null, null),
+            OrderStatus::Pending => new self(true, null, false, null),
             OrderStatus::Paid => self::paid($payment),
             OrderStatus::Failed, OrderStatus::None => null,
         };
@@ -61,7 +60,7 @@ final class PaymentReturnView
     private static function paid(?Payment $payment): self
     {
         if ($payment === null) {
-            return new self(false, null, false, null, null);
+            return new self(false, null, false, null);
         }
 
         $method = $payment->method;
@@ -70,7 +69,6 @@ final class PaymentReturnView
             false,
             $method !== null ? MethodCatalog::label($method, $payment->brand) : null,
             $method === 'card',
-            $payment->reference ?? (string) $payment->id,
             self::status($payment),
         );
     }

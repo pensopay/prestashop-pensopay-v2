@@ -17,6 +17,7 @@ namespace PensoPay\PrestaShop\PrestaShop;
 
 use PensoPay\PrestaShop\Api\Dto\Request\Address;
 use PensoPay\PrestaShop\Api\Exception\PensopayException;
+use PensoPay\PrestaShop\Service\Checkout\MethodCatalog;
 use PensoPay\PrestaShop\Service\Payment\PaymentCheck;
 use PensoPay\PrestaShop\Service\Payment\PaymentGuard;
 use PensoPay\PrestaShop\Service\Payment\PaymentInput;
@@ -65,7 +66,7 @@ final class PaymentStarter
         $total = (float) $cart->getOrderTotal(true, \Cart::BOTH);
 
         try {
-            $reference = $this->createPendingOrder($cart, $customer, $total);
+            $reference = $this->createPendingOrder($cart, $customer, $total, $method);
         } catch (\RuntimeException|\PrestaShopException $e) {
             ClientFactory::createLogger()->error('Could not create order for pensopay payment', [
                 'error' => $e::class,
@@ -113,13 +114,13 @@ final class PaymentStarter
      * @throws \RuntimeException
      * @throws \PrestaShopException
      */
-    private function createPendingOrder(\Cart $cart, \Customer $customer, float $total): string
+    private function createPendingOrder(\Cart $cart, \Customer $customer, float $total, string $method): string
     {
         $this->module->validateOrder(
             (int) $cart->id,
             PendingOrderState::id(),
             $total,
-            (string) $this->module->displayName,
+            $this->paymentName($method),
             null,
             [],
             (int) $cart->id_currency,
@@ -133,6 +134,18 @@ final class PaymentStarter
         }
 
         return $reference;
+    }
+
+    /**
+     * The order's payment text, e.g. "Pensopay Payments (MobilePay)". Shown in the order list, invoices and order history.
+     * The card brand isn't known yet, so cards show as "Card".
+     */
+    private function paymentName(string $method): string
+    {
+        $label = MethodCatalog::label($method, null)
+            ?? $this->context->getTranslator()->trans('Card', [], 'Modules.Pensopay.Shop');
+
+        return (string) $this->module->displayName . ' (' . $label . ')';
     }
 
     // Orders are never reused: cancel this one and give the customer a copy of the cart, so a retry gets a new order.

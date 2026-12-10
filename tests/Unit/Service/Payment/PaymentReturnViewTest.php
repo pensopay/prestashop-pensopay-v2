@@ -41,7 +41,6 @@ final class PaymentReturnViewTest extends TestCase
         self::assertNotNull($view);
         self::assertFalse($view->pending);
         self::assertSame('Visa', $view->methodLabel);
-        self::assertSame('PP-1100000123', $view->reference);
         self::assertSame(PaymentReturnView::STATUS_AUTHORIZED, $view->status);
     }
 
@@ -52,7 +51,8 @@ final class PaymentReturnViewTest extends TestCase
 
         self::assertNotNull($view);
         self::assertTrue($view->pending);
-        self::assertNull($view->reference);
+        self::assertNull($view->methodLabel);
+        self::assertNull($view->status);
     }
 
     public function testFailedOrderShowsNothing(): void
@@ -88,13 +88,10 @@ final class PaymentReturnViewTest extends TestCase
         self::assertSame($expected, $view?->status);
     }
 
-    // No reference from the API: the payment ID still lets support find it.
-    public function testFallsBackToPaymentId(): void
+    public function testNonCardMethod(): void
     {
-        $data = self::payment(['reference' => null, 'payment_details' => ['method' => 'mobilepay']]);
-        $view = PaymentReturnView::create(OrderStatus::Paid, $data);
+        $view = PaymentReturnView::create(OrderStatus::Paid, self::payment(['payment_details' => ['method' => 'mobilepay']]));
 
-        self::assertSame('1100000123', $view?->reference);
         self::assertSame('MobilePay', $view?->methodLabel);
         self::assertFalse($view?->card);
     }

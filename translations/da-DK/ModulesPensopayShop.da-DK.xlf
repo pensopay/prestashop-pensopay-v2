@@ -70,9 +70,9 @@
         <source>Card</source>
         <target>Kort</target>
       </trans-unit>
-      <trans-unit id="046b7b5293a48e3b625203ff146bea78">
-        <source>Authorized – the amount will be charged when your order is shipped</source>
-        <target>Godkendt – beløbet trækkes, når din ordre afsendes</target>
+      <trans-unit id="a206428462686af481cb072b8db11784">
+        <source>Authorized</source>
+        <target>Godkendt</target>
       </trans-unit>
       <trans-unit id="b8786828a1c422c20e2ce788075a732a">
         <source>Captured</source>
@@ -81,10 +81,6 @@
       <trans-unit id="f0aaaae189e9c7711931a65ffcd22543">
         <source>Payment method</source>
         <target>Betalingsmetode</target>
-      </trans-unit>
-      <trans-unit id="ac2f3faa8d9b2d545e021b7e417957fc">
-        <source>Transaction reference</source>
-        <target>Transaktionsreference</target>
       </trans-unit>
       <trans-unit id="59758c8f7f9cbef6939ca9991aaa8939">
         <source>Payment status</source>

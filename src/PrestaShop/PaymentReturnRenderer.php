@@ -101,7 +101,7 @@ final class PaymentReturnRenderer
 
         $method = $view->methodLabel ?? ($view->card ? $translator->trans('Card', [], 'Modules.Pensopay.Shop') : null);
         $status = match ($view->status) {
-            PaymentReturnView::STATUS_AUTHORIZED => $translator->trans('Authorized – the amount will be charged when your order is shipped', [], 'Modules.Pensopay.Shop'),
+            PaymentReturnView::STATUS_AUTHORIZED => $translator->trans('Authorized', [], 'Modules.Pensopay.Shop'),
             PaymentReturnView::STATUS_CAPTURED => $translator->trans('Captured', [], 'Modules.Pensopay.Shop'),
             default => null,
         };
@@ -109,9 +109,6 @@ final class PaymentReturnRenderer
         $details = [];
         if ($method !== null) {
             $details[] = ['label' => $translator->trans('Payment method', [], 'Modules.Pensopay.Shop'), 'value' => $method];
-        }
-        if ($view->reference !== null) {
-            $details[] = ['label' => $translator->trans('Transaction reference', [], 'Modules.Pensopay.Shop'), 'value' => $view->reference];
         }
         if ($status !== null) {
             $details[] = ['label' => $translator->trans('Payment status', [], 'Modules.Pensopay.Shop'), 'value' => $status];
