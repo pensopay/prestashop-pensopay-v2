@@ -36,7 +36,7 @@ final class PaymentStarter
     public function __construct(
         private readonly \PaymentModule $module,
         private readonly \Context $context,
-        private readonly PaymentAttemptRepository $attempts = new PaymentAttemptRepository(),
+        private readonly TransactionRepository $transactions = new TransactionRepository(),
         private readonly PaymentGuard $guard = new PaymentGuard(),
     ) {
     }
@@ -79,8 +79,16 @@ final class PaymentStarter
 
         try {
             $request = PaymentRequestBuilder::build($this->paymentInput($cart, $customer, $method, $reference, $total));
-            $this->attempts->reserve((int) $cart->id, (int) $this->module->currentOrder, (int) $cart->id_shop, $reference);
-            $payment = ClientFactory::create((string) $this->module->version)->createPayment($request);
+            $client = ClientFactory::create((string) $this->module->version);
+            $this->transactions->reserve(
+                (int) $cart->id,
+                (int) $this->module->currentOrder,
+                (int) $cart->id_shop,
+                $reference,
+                $request->currency,
+                $client->getEnvironment()->isTest()
+            );
+            $payment = $client->createPayment($request);
         } catch (PensopayException|\InvalidArgumentException|\RuntimeException|\PrestaShopException $e) {
             // Class and message only: the request holds customer data. A non-https shop URL ends up here too.
             ClientFactory::createLogger()->error('Could not create pensopay payment', [
@@ -93,7 +101,7 @@ final class PaymentStarter
         }
 
         try {
-            $this->attempts->attachPaymentId($request->orderId, $payment->id);
+            $this->transactions->attachPaymentId($request->orderId, $payment->id);
         } catch (\RuntimeException|\PrestaShopException $e) {
             // The callback still finds the cart through the reference, so the customer can go on and pay.
             ClientFactory::createLogger()->error('Could not save pensopay payment ID', ['reference' => $request->orderId, 'payment_id' => $payment->id]);

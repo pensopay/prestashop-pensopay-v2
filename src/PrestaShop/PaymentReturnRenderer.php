@@ -34,7 +34,7 @@ final class PaymentReturnRenderer
     public function __construct(
         private readonly \Module $module,
         private readonly \Context $context,
-        private readonly PaymentAttemptRepository $attempts = new PaymentAttemptRepository(),
+        private readonly TransactionRepository $transactions = new TransactionRepository(),
     ) {
     }
 
@@ -70,12 +70,12 @@ final class PaymentReturnRenderer
     private function loadPayment(\Order $order): ?Payment
     {
         try {
-            $attempt = $this->attempts->findByOrderId((int) $order->id);
-            if ($attempt === null || $attempt->paymentId === null) {
+            $transaction = $this->transactions->findByOrderId((int) $order->id);
+            if ($transaction === null || $transaction->paymentId === null) {
                 return null;
             }
 
-            return ClientFactory::create((string) $this->module->version, self::API_TIMEOUT)->getPayment($attempt->paymentId);
+            return ClientFactory::create((string) $this->module->version, self::API_TIMEOUT)->getPayment($transaction->paymentId);
         } catch (\RuntimeException|\PrestaShopException $e) {
             ClientFactory::createLogger()->error('Could not load pensopay payment for confirmation page', [
                 'error' => $e::class,

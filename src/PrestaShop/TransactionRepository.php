@@ -20,19 +20,19 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * Maps each order reference sent to pensopay to its cart and payment ID.
+ * One row per payment attempt: the order reference sent to pensopay, its cart, order, payment ID, state and amounts.
  */
-final class PaymentAttemptRepository
+final class TransactionRepository
 {
     // Without prefix. Duplicated in pensopay.php, which creates the table.
-    public const TABLE = 'pensopay_payment';
+    public const TABLE = 'pensopay_transaction';
 
     /**
      * Called before the API request, so the callback can find the order even if saving the payment ID fails.
      *
      * @throws \RuntimeException
      */
-    public function reserve(int $cartId, int $orderId, int $shopId, string $reference): void
+    public function reserve(int $cartId, int $orderId, int $shopId, string $reference, string $currency, bool $testMode): void
     {
         $now = date('Y-m-d H:i:s');
         // Db::insert() does not escape values.
@@ -41,6 +41,8 @@ final class PaymentAttemptRepository
             'id_order' => (int) $orderId,
             'id_shop' => (int) $shopId,
             'reference' => pSQL($reference),
+            'currency' => pSQL($currency),
+            'test_mode' => (int) $testMode,
             'date_add' => $now,
             'date_upd' => $now,
         ]);
@@ -67,21 +69,49 @@ final class PaymentAttemptRepository
         }
     }
 
-    public function findByReference(string $reference): ?PaymentAttempt
+    /**
+     * @throws \RuntimeException
+     * @throws \PrestaShopDatabaseException in debug mode, like insert()
+     */
+    public function updateState(int $paymentId, string $state, int $authorized, int $captured, int $refunded): void
+    {
+        $updated = \Db::getInstance()->update(
+            self::TABLE,
+            [
+                'state' => pSQL($state),
+                'amount_authorized' => (int) $authorized,
+                'amount_captured' => (int) $captured,
+                'amount_refunded' => (int) $refunded,
+                'date_upd' => date('Y-m-d H:i:s'),
+            ],
+            '`payment_id` = ' . (int) $paymentId
+        );
+
+        if (!$updated) {
+            throw new \RuntimeException('Could not update pensopay transaction for payment ' . $paymentId);
+        }
+    }
+
+    public function findByReference(string $reference): ?Transaction
     {
         return $this->findOne('`reference` = \'' . pSQL($reference) . '\'');
     }
 
-    // Each attempt gets its own order, but the newest row wins should a retry ever reuse one.
-    public function findByOrderId(int $orderId): ?PaymentAttempt
+    public function findByPaymentId(int $paymentId): ?Transaction
     {
-        return $this->findOne('`id_order` = ' . (int) $orderId . ' ORDER BY `id_pensopay_payment` DESC');
+        return $this->findOne('`payment_id` = ' . (int) $paymentId);
+    }
+
+    // Each attempt gets its own order, but the newest row wins should a retry ever reuse one.
+    public function findByOrderId(int $orderId): ?Transaction
+    {
+        return $this->findOne('`id_order` = ' . (int) $orderId . ' ORDER BY `id_pensopay_transaction` DESC');
     }
 
     /**
      * @param string $where escaped SQL after WHERE
      */
-    private function findOne(string $where): ?PaymentAttempt
+    private function findOne(string $where): ?Transaction
     {
         // getRow() adds LIMIT 1.
         $row = \Db::getInstance()->getRow('SELECT * FROM `' . _DB_PREFIX_ . self::TABLE . '` WHERE ' . $where, false);
@@ -90,12 +120,18 @@ final class PaymentAttemptRepository
             return null;
         }
 
-        return new PaymentAttempt(
+        return new Transaction(
             (string) $row['reference'],
             (int) $row['id_cart'],
             (int) $row['id_order'],
             (int) $row['id_shop'],
             $row['payment_id'] !== null ? (int) $row['payment_id'] : null,
+            (string) $row['state'],
+            (int) $row['amount_authorized'],
+            (int) $row['amount_captured'],
+            (int) $row['amount_refunded'],
+            (string) $row['currency'],
+            (bool) $row['test_mode'],
         );
     }
 }

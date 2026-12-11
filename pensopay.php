@@ -55,8 +55,9 @@ class Pensopay extends PaymentModule
     // Literal names, since the module's translations may not be loaded yet during install.
     private const PENDING_STATE_NAMES = ['en' => 'Awaiting payment', 'da' => 'Afventer betaling'];
 
-    // Without prefix. Duplicated in PaymentAttemptRepository; PaymentAttemptRepositoryTest keeps them in sync.
-    private const TABLE_PAYMENT = 'pensopay_payment';
+    // Without prefix. Duplicated in the repositories; their tests keep them in sync.
+    private const TABLE_TRANSACTION = 'pensopay_transaction';
+    private const TABLE_CALLBACK_EVENT = 'pensopay_callback_event';
 
     // Literal copy of MethodCatalog's methods, since src/ can't be loaded here on old PHP. MethodCatalogTest checks it.
     private const DEFAULT_ENABLED_METHODS = ['card', 'mobilepay', 'anyday'];
@@ -131,7 +132,9 @@ class Pensopay extends PaymentModule
         }
 
         // The order state is only hidden: existing orders still use it.
-        return Db::getInstance()->execute('DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_PAYMENT . '`')
+        return Db::getInstance()->execute(
+            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_TRANSACTION . '`, `' . _DB_PREFIX_ . self::TABLE_CALLBACK_EVENT . '`'
+        )
             && Db::getInstance()->update('order_state', ['deleted' => 1], '`module_name` = \'' . pSQL((string) $this->name) . '\'')
             && parent::uninstall();
     }
@@ -175,25 +178,48 @@ class Pensopay extends PaymentModule
     }
 
     /**
-     * One row per payment: the order reference sent to pensopay, its cart and order, and the payment ID.
+     * pensopay_transaction: one row per payment attempt. Amounts are in minor units.
+     * pensopay_callback_event: one row per processed callback; the unique event_key makes handling idempotent.
      */
     private function installTables(): bool
     {
+        $options = ' ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+
+        // payment_id is NULL until the payment is created; a UNIQUE key allows several NULLs.
         return Db::getInstance()->execute(
-            'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_PAYMENT . '` (
-                `id_pensopay_payment` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-                `id_cart` INT UNSIGNED NOT NULL,
+            'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_TRANSACTION . '` (
+                `id_pensopay_transaction` INT UNSIGNED NOT NULL AUTO_INCREMENT,
                 `id_order` INT UNSIGNED NOT NULL,
+                `id_cart` INT UNSIGNED NOT NULL,
                 `id_shop` INT UNSIGNED NOT NULL,
-                `reference` VARCHAR(36) NOT NULL,
                 `payment_id` BIGINT UNSIGNED NULL,
+                `reference` VARCHAR(36) NOT NULL,
+                `state` VARCHAR(32) NOT NULL DEFAULT \'pending\',
+                `amount_authorized` INT UNSIGNED NOT NULL DEFAULT 0,
+                `amount_captured` INT UNSIGNED NOT NULL DEFAULT 0,
+                `amount_refunded` INT UNSIGNED NOT NULL DEFAULT 0,
+                `currency` CHAR(3) NOT NULL DEFAULT \'\',
+                `test_mode` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
                 `date_add` DATETIME NOT NULL,
                 `date_upd` DATETIME NOT NULL,
-                PRIMARY KEY (`id_pensopay_payment`),
+                PRIMARY KEY (`id_pensopay_transaction`),
+                UNIQUE KEY `payment_id` (`payment_id`),
                 UNIQUE KEY `reference` (`reference`),
-                KEY `id_cart` (`id_cart`),
-                KEY `id_order` (`id_order`)
-            ) ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+                KEY `id_order` (`id_order`),
+                KEY `id_cart` (`id_cart`)
+            )' . $options
+        ) && Db::getInstance()->execute(
+            'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_CALLBACK_EVENT . '` (
+                `id_pensopay_callback_event` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `payment_id` BIGINT UNSIGNED NOT NULL,
+                `event` VARCHAR(64) NOT NULL,
+                `event_key` VARCHAR(64) NOT NULL,
+                `result` VARCHAR(32) NOT NULL,
+                `date_received` DATETIME NOT NULL,
+                PRIMARY KEY (`id_pensopay_callback_event`),
+                UNIQUE KEY `event_key` (`event_key`),
+                KEY `payment_id` (`payment_id`)
+            )' . $options
         );
     }
 

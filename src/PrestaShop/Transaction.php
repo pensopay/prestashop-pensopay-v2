@@ -20,9 +20,9 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * One row of the pensopay_payment table.
+ * One row of the pensopay_transaction table. Amounts are in minor units.
  */
-final class PaymentAttempt
+final class Transaction
 {
     /**
      * @param int|null $paymentId null until pensopay accepted the create request
@@ -33,6 +33,12 @@ final class PaymentAttempt
         public readonly int $orderId,
         public readonly int $shopId,
         public readonly ?int $paymentId,
+        public readonly string $state,
+        public readonly int $amountAuthorized,
+        public readonly int $amountCaptured,
+        public readonly int $amountRefunded,
+        public readonly string $currency,
+        public readonly bool $testMode,
     ) {
     }
 }

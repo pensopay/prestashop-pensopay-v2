@@ -36,7 +36,7 @@ final class CancelHandler
     public function __construct(
         private readonly \PaymentModule $module,
         private readonly \Context $context,
-        private readonly PaymentAttemptRepository $attempts = new PaymentAttemptRepository(),
+        private readonly TransactionRepository $transactions = new TransactionRepository(),
         private ?PensopayClient $client = null,
     ) {
     }
@@ -47,7 +47,7 @@ final class CancelHandler
     public function handle(VerifiedReturn $verified, \Order $order): CancelAction
     {
         $local = OrderStatusReader::of($order);
-        $paymentId = $this->attempts->findByReference((string) $order->reference)?->paymentId;
+        $paymentId = $this->transactions->findByReference((string) $order->reference)?->paymentId;
         $remote = $paymentId !== null ? $this->fetchState($paymentId) : null;
 
         $action = CancelDecision::decide($local, $remote);

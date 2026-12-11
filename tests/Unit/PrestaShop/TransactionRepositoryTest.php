@@ -15,15 +15,15 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\Tests\Unit\PrestaShop;
 
-use PensoPay\PrestaShop\PrestaShop\PaymentAttemptRepository;
+use PensoPay\PrestaShop\PrestaShop\TransactionRepository;
 use PHPUnit\Framework\TestCase;
 
-final class PaymentAttemptRepositoryTest extends TestCase
+final class TransactionRepositoryTest extends TestCase
 {
     public function testTableNameMatchesModuleFile(): void
     {
         $module = (string) file_get_contents(dirname(__DIR__, 3) . '/pensopay.php');
 
-        self::assertStringContainsString("TABLE_PAYMENT = '" . PaymentAttemptRepository::TABLE . "'", $module);
+        self::assertStringContainsString("TABLE_TRANSACTION = '" . TransactionRepository::TABLE . "'", $module);
     }
 }
