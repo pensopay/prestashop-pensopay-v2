@@ -50,6 +50,9 @@ displayAdminOrderMain
 displayPaymentReturn
 paymentOptions"
 
+# Keep in sync with the TABLE_ constants in pensopay.php.
+TABLES="ps_pensopay_transaction ps_pensopay_callback_event"
+
 cd "$(dirname "$0")/../.."
 
 COMPOSE=(docker compose --profile "$SVC")
@@ -115,6 +118,25 @@ module_action() {
   fi
 }
 
+# The second insert of each pair must hit a unique key. The test rows are removed afterwards.
+check_unique_keys() {
+  local tx="INSERT INTO ps_pensopay_transaction (id_order, id_cart, id_shop, payment_id, reference, date_add, date_upd) VALUES"
+  sql "$tx (0, 0, 1, 999000001, 'SMOKE-1', NOW(), NOW())"
+  if sql "$tx (0, 0, 1, 999000001, 'SMOKE-2', NOW(), NOW())" 2>/dev/null; then
+    fail "ps_pensopay_transaction accepted a duplicate payment_id"
+  fi
+  sql "DELETE FROM ps_pensopay_transaction WHERE reference LIKE 'SMOKE-%'"
+  echo "OK: ps_pensopay_transaction rejects a duplicate payment ID."
+
+  local event="INSERT INTO ps_pensopay_callback_event (payment_id, event, event_key, result, date_received) VALUES"
+  sql "$event (999000001, 'smoke', 'SMOKE-EVENT', 'ok', NOW())"
+  if sql "$event (999000001, 'smoke', 'SMOKE-EVENT', 'ok', NOW())" 2>/dev/null; then
+    fail "ps_pensopay_callback_event accepted a duplicate event_key"
+  fi
+  sql "DELETE FROM ps_pensopay_callback_event WHERE event_key = 'SMOKE-EVENT'"
+  echo "OK: ps_pensopay_callback_event rejects a duplicate event key."
+}
+
 install_and_check() {
   log "Installing $MODULE on PHP $PHP_VERSION"
   module_action install
@@ -142,8 +164,12 @@ install_and_check() {
   [ "$log_level" = "error" ] || fail "after install, expected PENSOPAY_LOG_LEVEL = error, got '${log_level}'"
   echo "OK: $MODULE starts with error-only logging."
 
-  [ -n "$(sql "SHOW TABLES LIKE 'ps_pensopay_payment'")" ] || fail "after install, expected table ps_pensopay_payment"
-  echo "OK: $MODULE created its payment table."
+  local table
+  for table in $TABLES; do
+    [ -n "$(sql "SHOW TABLES LIKE '${table}'")" ] || fail "after install, expected table ${table}"
+  done
+  echo "OK: $MODULE created its tables."
+  check_unique_keys
 
   local os_id os_owner
   os_id="$(sql "SELECT value FROM ps_configuration WHERE name = 'PENSOPAY_OS_PENDING'")"
@@ -164,7 +190,10 @@ uninstall_and_check() {
   [ "$rows" = "0" ] || fail "after uninstall, expected no ps_hook_module rows for id_module $id, got $rows"
   rows="$(sql "SELECT COUNT(*) FROM ps_configuration WHERE name LIKE 'PENSOPAY\\_%'")"
   [ "$rows" = "0" ] || fail "after uninstall, expected no PENSOPAY_ configuration rows, got $rows"
-  [ -z "$(sql "SHOW TABLES LIKE 'ps_pensopay_payment'")" ] || fail "after uninstall, expected table ps_pensopay_payment to be dropped"
+  local table
+  for table in $TABLES; do
+    [ -z "$(sql "SHOW TABLES LIKE '${table}'")" ] || fail "after uninstall, expected table ${table} to be dropped"
+  done
   # The state is kept for existing orders, but hidden from the back office.
   rows="$(sql "SELECT COUNT(*) FROM ps_order_state WHERE module_name = '${MODULE}' AND deleted = 0")"
   [ "$rows" = "0" ] || fail "after uninstall, expected the $MODULE order state to be marked deleted, got $rows active"
