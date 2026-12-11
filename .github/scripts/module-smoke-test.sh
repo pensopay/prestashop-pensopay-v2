@@ -53,6 +53,9 @@ paymentOptions"
 # Keep in sync with the TABLE_ constants in pensopay.php.
 TABLES="ps_pensopay_transaction ps_pensopay_callback_event"
 
+# Keep in sync with ORDER_STATES in pensopay.php. Each entry is key:paid:logable:invoice.
+ORDER_STATES="PENSOPAY_OS_PENDING:0:0:0 PENSOPAY_OS_AUTHORIZED:1:1:0 PENSOPAY_OS_REVIEW:0:0:0"
+
 cd "$(dirname "$0")/../.."
 
 COMPOSE=(docker compose --profile "$SVC")
@@ -171,11 +174,18 @@ install_and_check() {
   echo "OK: $MODULE created its tables."
   check_unique_keys
 
-  local os_id os_owner
-  os_id="$(sql "SELECT value FROM ps_configuration WHERE name = 'PENSOPAY_OS_PENDING'")"
-  os_owner="$(sql "SELECT module_name FROM ps_order_state WHERE id_order_state = '${os_id}' AND deleted = 0")"
-  [ "$os_owner" = "$MODULE" ] || fail "after install, expected PENSOPAY_OS_PENDING to point to an active $MODULE order state, got '${os_id}'"
-  echo "OK: $MODULE created its awaiting payment order state ($os_id)."
+  local entry key flags os_id actual
+  STATE_IDS=""
+  for entry in $ORDER_STATES; do
+    key="${entry%%:*}"
+    flags="${entry#*:}"
+    os_id="$(sql "SELECT value FROM ps_configuration WHERE name = '${key}'")"
+    actual="$(sql "SELECT CONCAT(paid, ':', logable, ':', invoice) FROM ps_order_state
+                   WHERE id_order_state = '${os_id}' AND module_name = '${MODULE}' AND deleted = 0")"
+    [ "$actual" = "$flags" ] || fail "after install, expected ${key} to point to an active $MODULE order state with paid:logable:invoice = ${flags}, got '${actual}' (id '${os_id}')"
+    echo "OK: $MODULE created order state ${key} ($os_id)."
+    STATE_IDS="$STATE_IDS $os_id"
+  done
 }
 
 uninstall_and_check() {
@@ -188,8 +198,9 @@ uninstall_and_check() {
   [ -z "$state" ] || fail "after uninstall, expected no ps_module row, got active = '${state}'"
   rows="$(sql "SELECT COUNT(*) FROM ps_hook_module WHERE id_module = ${id}")"
   [ "$rows" = "0" ] || fail "after uninstall, expected no ps_hook_module rows for id_module $id, got $rows"
-  rows="$(sql "SELECT COUNT(*) FROM ps_configuration WHERE name LIKE 'PENSOPAY\\_%'")"
-  [ "$rows" = "0" ] || fail "after uninstall, expected no PENSOPAY_ configuration rows, got $rows"
+  # The order state IDs are kept, so a reinstall reuses the states.
+  rows="$(sql "SELECT COUNT(*) FROM ps_configuration WHERE name LIKE 'PENSOPAY\\_%' AND name NOT LIKE 'PENSOPAY\\_OS\\_%'")"
+  [ "$rows" = "0" ] || fail "after uninstall, expected no PENSOPAY_ configuration rows except order state IDs, got $rows"
   local table
   for table in $TABLES; do
     [ -z "$(sql "SHOW TABLES LIKE '${table}'")" ] || fail "after uninstall, expected table ${table} to be dropped"
@@ -231,6 +242,13 @@ if [ -n "$(module_state)" ]; then
 fi
 
 install_and_check
+first_state_ids="$STATE_IDS"
+uninstall_and_check
+
+# A reinstall must reuse the order states instead of creating new ones.
+install_and_check
+[ "$STATE_IDS" = "$first_state_ids" ] || fail "reinstall created new order states: IDs were${first_state_ids}, now${STATE_IDS}"
+echo "OK: reinstall reused the order states."
 uninstall_and_check
 
 if [ -n "$LEGACY_PHP_TAG" ]; then

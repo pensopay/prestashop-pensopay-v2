@@ -128,7 +128,7 @@ final class PaymentStarter
     {
         $this->module->validateOrder(
             (int) $cart->id,
-            PendingOrderState::id(),
+            OrderStates::id(OrderStates::PENDING),
             $total,
             $this->paymentName($method),
             null,

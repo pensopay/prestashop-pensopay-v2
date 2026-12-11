@@ -30,7 +30,7 @@ final class OrderStatusReader
     {
         return OrderStatus::fromOrderState(
             $order !== null ? (int) $order->getCurrentState() : null,
-            PendingOrderState::id(),
+            OrderStates::id(OrderStates::PENDING),
             [(int) \Configuration::get('PS_OS_CANCELED'), (int) \Configuration::get('PS_OS_ERROR')]
         );
     }

@@ -22,21 +22,25 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * The "Awaiting payment" order state that pensopay.php installs.
+ * The order states that pensopay.php installs. Each constant is the configuration key holding the state's ID.
  */
-final class PendingOrderState
+final class OrderStates
 {
-    // Duplicated in pensopay.php, which creates the state.
-    public const CONFIG_KEY = 'PENSOPAY_OS_PENDING';
+    // Duplicated in pensopay.php's ORDER_STATES, which creates the states.
+    public const PENDING = 'PENSOPAY_OS_PENDING';
+    public const AUTHORIZED = 'PENSOPAY_OS_AUTHORIZED';
+    public const REVIEW = 'PENSOPAY_OS_REVIEW';
 
     /**
+     * @param self::PENDING|self::AUTHORIZED|self::REVIEW $key
+     *
      * @throws \RuntimeException when the module was installed without the state
      */
-    public static function id(ConfigStore $config = new ConfigurationStore()): int
+    public static function id(string $key, ConfigStore $config = new ConfigurationStore()): int
     {
-        $id = (int) $config->get(self::CONFIG_KEY);
+        $id = (int) $config->get($key);
         if ($id <= 0) {
-            throw new \RuntimeException('The pensopay order state is not installed. Reinstall the module.');
+            throw new \RuntimeException('The pensopay order state ' . $key . ' is not installed. Reinstall the module.');
         }
 
         return $id;

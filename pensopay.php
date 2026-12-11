@@ -49,11 +49,30 @@ class Pensopay extends PaymentModule
     private const CONFIG_MIN_AMOUNT = 'PENSOPAY_MIN_AMOUNT';
     private const CONFIG_MAX_AMOUNT = 'PENSOPAY_MAX_AMOUNT';
     private const CONFIG_METHODS_CACHE = 'PENSOPAY_METHODS_CACHE';
-    // Duplicated in PendingOrderState; PendingOrderStateTest keeps them in sync.
-    private const CONFIG_OS_PENDING = 'PENSOPAY_OS_PENDING';
-
-    // Literal names, since the module's translations may not be loaded yet during install.
-    private const PENDING_STATE_NAMES = ['en' => 'Awaiting payment', 'da' => 'Afventer betaling'];
+    /**
+     * The module's order states, keyed by the configuration key that holds each state's ID.
+     * Keys duplicated in OrderStates; OrderStatesTest keeps them in sync.
+     * Literal names, since the module's translations may not be loaded yet during install.
+     * logable counts the order in statistics; invoice stays off until the payment is captured.
+     */
+    private const ORDER_STATES = [
+        'PENSOPAY_OS_PENDING' => [
+            'names' => ['en' => 'Awaiting pensopay payment', 'da' => 'Afventer pensopay-betaling'],
+            'color' => '#4169E1',
+            'paid' => false,
+        ],
+        'PENSOPAY_OS_AUTHORIZED' => [
+            'names' => ['en' => 'Payment authorized', 'da' => 'Betaling autoriseret'],
+            'color' => '#32CD32',
+            'paid' => true,
+        ],
+        // The callback did not match the order (amount, currency or test mode).
+        'PENSOPAY_OS_REVIEW' => [
+            'names' => ['en' => 'Payment review needed', 'da' => 'Betaling skal kontrolleres'],
+            'color' => '#FF8C00',
+            'paid' => false,
+        ],
+    ];
 
     // Without prefix. Duplicated in the repositories; their tests keep them in sync.
     private const TABLE_TRANSACTION = 'pensopay_transaction';
@@ -114,7 +133,7 @@ class Pensopay extends PaymentModule
 
         return parent::install()
             && $this->installTables()
-            && $this->installOrderState()
+            && $this->installOrderStates()
             && $this->registerHook(self::HOOKS)
             && Configuration::updateValue(self::CONFIG_ENVIRONMENT, 'test')
             && Configuration::updateValue(self::CONFIG_LOG_LEVEL, 'error')
@@ -131,7 +150,7 @@ class Pensopay extends PaymentModule
             Configuration::deleteByName($key);
         }
 
-        // The order state is only hidden: existing orders still use it.
+        // The order states are only hidden: existing orders still use them. Their IDs stay in Configuration for a reinstall.
         return Db::getInstance()->execute(
             'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_TRANSACTION . '`, `' . _DB_PREFIX_ . self::TABLE_CALLBACK_EVENT . '`'
         )
@@ -139,15 +158,27 @@ class Pensopay extends PaymentModule
             && parent::uninstall();
     }
 
+    private function installOrderStates(): bool
+    {
+        foreach (self::ORDER_STATES as $configKey => $definition) {
+            if (!$this->installOrderState($configKey, $definition)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /**
-     * The state orders get when the customer is sent to the payment window. Not paid, and sends no email.
+     * @param array{names: array<string, string>, color: string, paid: bool} $definition
      */
-    private function installOrderState(): bool
+    private function installOrderState(string $configKey, array $definition): bool
     {
         // Reuse the state from an earlier install, so old and new orders share it and merchant renames survive.
         $existingId = (int) Db::getInstance()->getValue(
             'SELECT `id_order_state` FROM `' . _DB_PREFIX_ . 'order_state`
-            WHERE `module_name` = \'' . pSQL((string) $this->name) . '\' ORDER BY `id_order_state`',
+            WHERE `id_order_state` = ' . (int) Configuration::getGlobalValue($configKey) . '
+            AND `module_name` = \'' . pSQL((string) $this->name) . '\'',
             false
         );
 
@@ -156,13 +187,13 @@ class Pensopay extends PaymentModule
             $state->name = [];
             foreach (Language::getIDs(false) as $languageId) {
                 $iso = (string) Language::getIsoById((int) $languageId);
-                $state->name[(int) $languageId] = self::PENDING_STATE_NAMES[$iso] ?? self::PENDING_STATE_NAMES['en'];
+                $state->name[(int) $languageId] = $definition['names'][$iso] ?? $definition['names']['en'];
             }
             $state->module_name = $this->name;
-            $state->color = '#4169E1';
+            $state->color = $definition['color'];
             $state->send_email = false;
-            $state->paid = false;
-            $state->logable = false;
+            $state->paid = $definition['paid'];
+            $state->logable = $definition['paid'];
             $state->invoice = false;
             $state->shipped = false;
             $state->delivery = false;
@@ -174,7 +205,21 @@ class Pensopay extends PaymentModule
         $state->deleted = false;
 
         // Order states are global, so the ID is too.
-        return $state->save() && Configuration::updateGlobalValue(self::CONFIG_OS_PENDING, (int) $state->id);
+        if (!$state->save() || !Configuration::updateGlobalValue($configKey, (int) $state->id)) {
+            return false;
+        }
+        $this->installOrderStateIcon((int) $state->id);
+
+        return true;
+    }
+
+    // The back office shows img/os/<id>.gif next to the state. A missing icon is cosmetic, so it never fails the install.
+    private function installOrderStateIcon(int $stateId): void
+    {
+        $target = _PS_ORDER_STATE_IMG_DIR_ . $stateId . '.gif';
+        if (!file_exists($target) && is_writable(_PS_ORDER_STATE_IMG_DIR_)) {
+            copy(__DIR__ . '/views/img/os/pensopay.gif', $target);
+        }
     }
 
     /**
@@ -369,7 +414,6 @@ class Pensopay extends PaymentModule
             self::CONFIG_MIN_AMOUNT,
             self::CONFIG_MAX_AMOUNT,
             self::CONFIG_METHODS_CACHE,
-            self::CONFIG_OS_PENDING,
         ];
     }
 

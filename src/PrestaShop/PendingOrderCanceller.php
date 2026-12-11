@@ -35,7 +35,7 @@ final class PendingOrderCanceller
      */
     public function cancel(string $reference, ?string $note = null): void
     {
-        $pendingStateId = PendingOrderState::id();
+        $pendingStateId = OrderStates::id(OrderStates::PENDING);
         $cancelledStateId = (int) \Configuration::get('PS_OS_CANCELED');
 
         foreach (\Order::getByReference($reference) as $order) {

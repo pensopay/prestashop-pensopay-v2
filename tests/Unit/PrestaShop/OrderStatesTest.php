@@ -15,23 +15,25 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\Tests\Unit\PrestaShop;
 
-use PensoPay\PrestaShop\PrestaShop\PendingOrderState;
+use PensoPay\PrestaShop\PrestaShop\OrderStates;
 use PensoPay\PrestaShop\Tests\Unit\Service\InMemoryConfigStore;
 use PHPUnit\Framework\TestCase;
 
-final class PendingOrderStateTest extends TestCase
+final class OrderStatesTest extends TestCase
 {
-    public function testConfigKeyMatchesModuleFile(): void
+    public function testConfigKeysMatchModuleFile(): void
     {
         $module = (string) file_get_contents(dirname(__DIR__, 3) . '/pensopay.php');
 
-        self::assertStringContainsString("CONFIG_OS_PENDING = '" . PendingOrderState::CONFIG_KEY . "'", $module);
+        foreach ([OrderStates::PENDING, OrderStates::AUTHORIZED, OrderStates::REVIEW] as $key) {
+            self::assertStringContainsString("'" . $key . "' => [", $module);
+        }
     }
 
     public function testThrowsWhenNotInstalled(): void
     {
         $this->expectException(\RuntimeException::class);
 
-        PendingOrderState::id(new InMemoryConfigStore());
+        OrderStates::id(OrderStates::PENDING, new InMemoryConfigStore());
     }
 }
