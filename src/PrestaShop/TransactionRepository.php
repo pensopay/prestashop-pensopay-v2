@@ -24,7 +24,7 @@ if (!defined('_PS_VERSION_')) {
  */
 final class TransactionRepository
 {
-    // Without prefix. Duplicated in pensopay.php, which creates the table.
+    // Without prefix. Installer creates it; pensopay.php drops it on uninstall.
     public const TABLE = 'pensopay_transaction';
 
     /**

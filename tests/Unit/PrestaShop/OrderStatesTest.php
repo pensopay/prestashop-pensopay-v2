@@ -21,15 +21,6 @@ use PHPUnit\Framework\TestCase;
 
 final class OrderStatesTest extends TestCase
 {
-    public function testConfigKeysMatchModuleFile(): void
-    {
-        $module = (string) file_get_contents(dirname(__DIR__, 3) . '/pensopay.php');
-
-        foreach ([OrderStates::PENDING, OrderStates::AUTHORIZED, OrderStates::REVIEW] as $key) {
-            self::assertStringContainsString("'" . $key . "' => [", $module);
-        }
-    }
-
     public function testThrowsWhenNotInstalled(): void
     {
         $this->expectException(\RuntimeException::class);

@@ -48,6 +48,27 @@ final class PendingCartRecovery
     }
 
     /**
+     * actionFrontControllerInitAfter: the cancel page URL when this page should recover a dropped cart.
+     */
+    public function cancelUrlFor(\FrontController $controller): ?string
+    {
+        // Not AJAX, e.g. add to cart: it would get the cancel page's redirect instead of its JSON.
+        if ($controller->ajax || \Tools::getIsset('ajax')) {
+            return null;
+        }
+
+        // The payment page too: a checkout page restored from the browser cache posts there with the dropped cart.
+        $isPaymentPage = $controller instanceof \ModuleFrontController
+            && $controller->module->name === $this->module->name
+            && \Dispatcher::getInstance()->getController() === 'payment';
+        if (!$isPaymentPage && !in_array($controller->php_self, ['cart', 'order'], true)) {
+            return null;
+        }
+
+        return $this->cancelUrl();
+    }
+
+    /**
      * Only redirects; the cancel page does the work. Doing it here and then rendering the checkout in the same
      * request made that response heavy enough to fail behind a proxy (502).
      *

@@ -21,15 +21,6 @@ use PHPUnit\Framework\TestCase;
 
 final class MethodCatalogTest extends TestCase
 {
-    // pensopay.php can't load src/ on old PHP, so it keeps its own copy of the list.
-    public function testDefaultEnabledMethodsMatchModuleFile(): void
-    {
-        $module = (string) file_get_contents(dirname(__DIR__, 4) . '/pensopay.php');
-        $expected = "DEFAULT_ENABLED_METHODS = ['" . implode("', '", MethodCatalog::methods()) . "'];";
-
-        self::assertStringContainsString($expected, $module);
-    }
-
     public function testUnknownMethodIsRejected(): void
     {
         self::assertFalse(MethodCatalog::has('klarna'));

@@ -25,7 +25,6 @@ if (!defined('_PS_VERSION_')) {
  */
 final class MethodCatalog
 {
-    // Keep in sync with Pensopay::DEFAULT_ENABLED_METHODS. MethodCatalogTest checks this.
     private const METHODS = [
         'card' => [
             'logos' => [

@@ -25,7 +25,7 @@ if (!defined('_PS_VERSION_')) {
  */
 final class HeldEmailRepository
 {
-    // Without prefix. Duplicated in pensopay.php, which creates the table.
+    // Without prefix. Installer creates it; pensopay.php drops it on uninstall.
     public const TABLE = 'pensopay_held_email';
 
     /**

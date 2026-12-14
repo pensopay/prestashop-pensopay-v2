@@ -22,14 +22,36 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * The order states that pensopay.php installs. Each constant is the configuration key holding the state's ID.
+ * The module's order states. Each constant is the configuration key holding the state's ID.
  */
 final class OrderStates
 {
-    // Duplicated in pensopay.php's ORDER_STATES, which creates the states.
     public const PENDING = 'PENSOPAY_OS_PENDING';
     public const AUTHORIZED = 'PENSOPAY_OS_AUTHORIZED';
+    // The callback did not match the order (amount, currency or test mode).
     public const REVIEW = 'PENSOPAY_OS_REVIEW';
+
+    /**
+     * What Installer creates. Literal names, since the module's translations may not be loaded yet during install.
+     * paid also sets logable, which counts the order in statistics.
+     */
+    public const DEFINITIONS = [
+        self::PENDING => [
+            'names' => ['en' => 'Awaiting pensopay payment', 'da' => 'Afventer pensopay-betaling'],
+            'color' => '#4169E1',
+            'paid' => false,
+        ],
+        self::AUTHORIZED => [
+            'names' => ['en' => 'Payment authorized', 'da' => 'Betaling autoriseret'],
+            'color' => '#32CD32',
+            'paid' => true,
+        ],
+        self::REVIEW => [
+            'names' => ['en' => 'Payment review needed', 'da' => 'Betaling skal kontrolleres'],
+            'color' => '#FF8C00',
+            'paid' => false,
+        ],
+    ];
 
     /**
      * @param self::PENDING|self::AUTHORIZED|self::REVIEW $key

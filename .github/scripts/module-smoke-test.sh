@@ -47,15 +47,13 @@ EXPECTED_HOOKS="actionEmailSendBefore
 actionFrontControllerInitAfter
 actionFrontControllerSetMedia
 actionOrderStatusPostUpdate
-actionOrderStatusUpdate
-displayAdminOrderMain
 displayPaymentReturn
 paymentOptions"
 
-# Keep in sync with the TABLE_ constants in pensopay.php.
+# Keep in sync with Installer (creates) and Pensopay::TABLES (drops).
 TABLES="ps_pensopay_transaction ps_pensopay_callback_event ps_pensopay_held_email"
 
-# Keep in sync with ORDER_STATES in pensopay.php. Each entry is key:paid:logable:invoice.
+# Keep in sync with OrderStates::DEFINITIONS. Each entry is key:paid:logable:invoice.
 ORDER_STATES="PENSOPAY_OS_PENDING:0:0:0 PENSOPAY_OS_AUTHORIZED:1:1:0 PENSOPAY_OS_REVIEW:0:0:0"
 
 cd "$(dirname "$0")/../.."
