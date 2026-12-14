@@ -22,10 +22,11 @@ The order is created before the customer pays, in the state "Awaiting pensopay p
 
 - **Order confirmation:** the customer gets PrestaShop's order confirmation once the order reaches a paid state, such as "Payment authorized". They get it once, also if the order is marked paid again.
 - **New-order alert:** if the Mail Alerts module (`ps_emailalerts`) is set to notify the merchant of new orders, that email is held back too. It arrives together with the confirmation, so the merchant is only alerted about paid orders.
-- **Cancelled or abandoned payments:** the customer gets no confirmation and no "order cancelled" email, and the held emails are deleted.
+- **Cancelled payments:** the customer gets no confirmation and no "order cancelled" email, and the held emails are deleted. This also applies when the merchant cancels an unpaid order in the back office.
+- **Abandoned payments:** if the customer closes the payment page and the order is never paid or cancelled, its held emails are deleted after 30 days.
 - **The module's own order states** send no emails.
 
-While the payment is pending, the held emails are stored in the `pensopay_held_email` table.
+While the payment is pending, the held emails are stored in the `pensopay_held_email` table. They contain the customer's name, address and order details.
 
 ## Known bugs
 

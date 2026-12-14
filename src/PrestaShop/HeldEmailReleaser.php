@@ -22,6 +22,7 @@ if (!defined('_PS_VERSION_')) {
 /**
  * actionOrderStatusPostUpdate: sends the emails EmailInterceptor held back, once the order reaches a paid state.
  * Any paid state counts, so a merchant marking a reviewed order paid by hand releases them too.
+ * A cancel of an unpaid order, e.g. from the back office, deletes them.
  */
 final class HeldEmailReleaser
 {
@@ -31,9 +32,10 @@ final class HeldEmailReleaser
     ) {
     }
 
-    public function release(int $orderId, \OrderState $newState): void
+    public function onStatusChange(int $orderId, \OrderState $newState): void
     {
-        if (!$newState->paid || $orderId <= 0) {
+        $cancelled = (int) $newState->id === (int) \Configuration::get('PS_OS_CANCELED');
+        if ((!$newState->paid && !$cancelled) || $orderId <= 0) {
             return;
         }
 
@@ -42,6 +44,15 @@ final class HeldEmailReleaser
             return;
         }
         $reference = (string) $order->reference;
+
+        if ($cancelled) {
+            // The new state isn't in the history yet, so this is whether it was paid before the cancel.
+            if (!$order->hasBeenPaid()) {
+                $this->heldEmails->discard($reference);
+            }
+
+            return;
+        }
 
         try {
             $emails = $this->heldEmails->claimAll($reference);

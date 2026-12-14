@@ -221,7 +221,7 @@ class Pensopay extends PaymentModule
     {
         $newState = $params['newOrderStatus'] ?? null;
         if (self::isPhpVersionSupported() && $newState instanceof OrderState) {
-            (new HeldEmailReleaser((string) $this->name))->release((int) ($params['id_order'] ?? 0), $newState);
+            (new HeldEmailReleaser((string) $this->name))->onStatusChange((int) ($params['id_order'] ?? 0), $newState);
         }
     }
 

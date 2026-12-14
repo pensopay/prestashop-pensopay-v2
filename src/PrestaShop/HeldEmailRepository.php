@@ -20,13 +20,16 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * Emails held back until the order is paid: hold → claimAll (paid) or discard (cancelled).
+ * Emails held back until the order is paid: hold → claimAll (paid) or discard (cancelled), or purged after RETENTION_DAYS.
  * Keyed by order reference, since one pensopay payment covers every order of a split cart.
  */
 final class HeldEmailRepository
 {
     // Without prefix. Installer creates it; pensopay.php drops it on uninstall.
     public const TABLE = 'pensopay_held_email';
+
+    // Rows of orders nobody pays or cancels, e.g. a closed payment tab. Well past any payment authorization's lifetime.
+    private const RETENTION_DAYS = 30;
 
     /**
      * @param array<string, mixed> $mailArgs the actionEmailSendBefore params, replayed into Mail::Send on release
@@ -40,6 +43,8 @@ final class HeldEmailRepository
         } catch (\JsonException $e) {
             throw new \RuntimeException('Could not encode held email ' . $template . ' for ' . $reference, 0, $e);
         }
+
+        $this->purgeExpired();
 
         // Db::insert() does not escape values. htmlOK, or pSQL strips the email's HTML.
         $inserted = \Db::getInstance()->insert(self::TABLE, [
@@ -90,6 +95,12 @@ final class HeldEmailRepository
     public function discard(string $reference): void
     {
         \Db::getInstance()->delete(self::TABLE, '`reference` = \'' . pSQL($reference) . '\'');
+    }
+
+    private function purgeExpired(): void
+    {
+        $cutoff = date('Y-m-d H:i:s', strtotime('-' . self::RETENTION_DAYS . ' days'));
+        \Db::getInstance()->delete(self::TABLE, '`date_add` < \'' . pSQL($cutoff) . '\'');
     }
 
     /**
