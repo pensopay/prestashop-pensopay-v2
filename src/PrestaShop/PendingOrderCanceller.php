@@ -38,13 +38,20 @@ final class PendingOrderCanceller
         $pendingStateId = OrderStates::id(OrderStates::PENDING);
         $cancelledStateId = (int) \Configuration::get('PS_OS_CANCELED');
 
+        $cancelled = false;
         foreach (\Order::getByReference($reference) as $order) {
             if ($order instanceof \Order && (int) $order->current_state === $pendingStateId) {
                 if ($note !== null) {
                     $order->note = trim($order->note . "\n" . $note);
                 }
                 $this->cancelWithoutEmail($order, $cancelledStateId);
+                $cancelled = true;
             }
+        }
+
+        // Only after a cancel: an order in review keeps its emails, in case the merchant marks it paid.
+        if ($cancelled) {
+            (new HeldEmailRepository())->discard($reference);
         }
     }
 

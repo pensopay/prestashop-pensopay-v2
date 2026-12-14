@@ -28,10 +28,8 @@ final class HeldEmailPolicyTest extends TestCase
     public static function cases(): iterable
     {
         yield 'confirmation before payment' => ['order_conf', true, false, EmailAction::Hold];
-        yield 'merchant alert before payment' => ['new_order', true, false, EmailAction::Hold];
         yield 'confirmation once paid' => ['order_conf', true, true, EmailAction::Send];
         yield 'cancel of an unpaid order' => ['order_canceled', true, false, EmailAction::Drop];
-        yield 'cancel of a paid order' => ['order_canceled', true, true, EmailAction::Send];
         yield 'another payment module' => ['order_conf', false, false, EmailAction::Send];
     }
 

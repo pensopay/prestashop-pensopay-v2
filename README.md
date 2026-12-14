@@ -16,6 +16,17 @@ On PHP below 8.1 the module refuses to install. If it is already installed, the 
 2. Install it from **Modules > Module Manager** in the back office.
 3. Enter your Pensopay API key in the module configuration.
 
+## Emails
+
+The order is created before the customer pays, in the state "Awaiting pensopay payment". The module holds back emails until the order is paid:
+
+- **Order confirmation:** the customer gets PrestaShop's order confirmation once the order reaches a paid state, such as "Payment authorized". They get it once, also if the order is marked paid again.
+- **New-order alert:** if the Mail Alerts module (`ps_emailalerts`) is set to notify the merchant of new orders, that email is held back too. It arrives together with the confirmation, so the merchant is only alerted about paid orders.
+- **Cancelled or abandoned payments:** the customer gets no confirmation and no "order cancelled" email, and the held emails are deleted.
+- **The module's own order states** send no emails.
+
+While the payment is pending, the held emails are stored in the `pensopay_held_email` table.
+
 ## Known bugs
 
 The order is created before the customer pays, which causes these problems in core PrestaShop flows. Both have been checked on PrestaShop 8.1 and 9.2.

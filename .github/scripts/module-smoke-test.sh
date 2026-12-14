@@ -46,6 +46,7 @@ LEGACY_PHP_TAG="${LEGACY_PHP_TAG:-}"
 EXPECTED_HOOKS="actionEmailSendBefore
 actionFrontControllerInitAfter
 actionFrontControllerSetMedia
+actionOrderStatusPostUpdate
 actionOrderStatusUpdate
 displayAdminOrderMain
 displayPaymentReturn

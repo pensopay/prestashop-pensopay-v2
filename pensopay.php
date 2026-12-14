@@ -12,6 +12,7 @@
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  */
 use PensoPay\PrestaShop\PrestaShop\EmailInterceptor;
+use PensoPay\PrestaShop\PrestaShop\HeldEmailReleaser;
 use PensoPay\PrestaShop\PrestaShop\PaymentOptionsProvider;
 use PensoPay\PrestaShop\PrestaShop\PaymentReturnRenderer;
 use PensoPay\PrestaShop\PrestaShop\PendingCartRecovery;
@@ -94,6 +95,7 @@ class Pensopay extends PaymentModule
         'actionFrontControllerSetMedia',
         'actionFrontControllerInitAfter',
         'actionEmailSendBefore',
+        'actionOrderStatusPostUpdate',
     ];
 
     public function __construct()
@@ -195,6 +197,7 @@ class Pensopay extends PaymentModule
             }
             $state->module_name = $this->name;
             $state->color = $definition['color'];
+            // No state email: the order confirmation is held back until the order is paid (EmailInterceptor).
             $state->send_email = false;
             $state->paid = $definition['paid'];
             $state->logable = $definition['paid'];
@@ -423,6 +426,23 @@ class Pensopay extends PaymentModule
         }
 
         return (new EmailInterceptor((string) $this->name))->intercept($params);
+    }
+
+    /**
+     * Sends the held-back emails once the order is paid.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function hookActionOrderStatusPostUpdate(array $params): void
+    {
+        if (!self::isPhpVersionSupported()) {
+            return;
+        }
+
+        $newState = $params['newOrderStatus'] ?? null;
+        if ($newState instanceof OrderState) {
+            (new HeldEmailReleaser((string) $this->name))->release((int) ($params['id_order'] ?? 0), $newState);
+        }
     }
 
     /**
