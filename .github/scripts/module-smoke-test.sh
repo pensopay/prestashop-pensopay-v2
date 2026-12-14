@@ -43,7 +43,8 @@ WAIT_SECONDS="${WAIT_SECONDS:-600}"
 LEGACY_PHP_TAG="${LEGACY_PHP_TAG:-}"
 
 # Keep in sync with Pensopay::HOOKS in pensopay.php. Sorted, to compare with the query output.
-EXPECTED_HOOKS="actionFrontControllerInitAfter
+EXPECTED_HOOKS="actionEmailSendBefore
+actionFrontControllerInitAfter
 actionFrontControllerSetMedia
 actionOrderStatusUpdate
 displayAdminOrderMain
@@ -51,7 +52,7 @@ displayPaymentReturn
 paymentOptions"
 
 # Keep in sync with the TABLE_ constants in pensopay.php.
-TABLES="ps_pensopay_transaction ps_pensopay_callback_event"
+TABLES="ps_pensopay_transaction ps_pensopay_callback_event ps_pensopay_held_email"
 
 # Keep in sync with ORDER_STATES in pensopay.php. Each entry is key:paid:logable:invoice.
 ORDER_STATES="PENSOPAY_OS_PENDING:0:0:0 PENSOPAY_OS_AUTHORIZED:1:1:0 PENSOPAY_OS_REVIEW:0:0:0"

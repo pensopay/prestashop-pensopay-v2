@@ -11,6 +11,7 @@
  * @copyright Since 2026 Pensopay
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  */
+use PensoPay\PrestaShop\PrestaShop\EmailInterceptor;
 use PensoPay\PrestaShop\PrestaShop\PaymentOptionsProvider;
 use PensoPay\PrestaShop\PrestaShop\PaymentReturnRenderer;
 use PensoPay\PrestaShop\PrestaShop\PendingCartRecovery;
@@ -77,6 +78,7 @@ class Pensopay extends PaymentModule
     // Without prefix. Duplicated in the repositories; their tests keep them in sync.
     private const TABLE_TRANSACTION = 'pensopay_transaction';
     private const TABLE_CALLBACK_EVENT = 'pensopay_callback_event';
+    private const TABLE_HELD_EMAIL = 'pensopay_held_email';
 
     // Literal copy of MethodCatalog's methods, since src/ can't be loaded here on old PHP. MethodCatalogTest checks it.
     private const DEFAULT_ENABLED_METHODS = ['card', 'mobilepay', 'anyday'];
@@ -91,6 +93,7 @@ class Pensopay extends PaymentModule
         'actionOrderStatusUpdate',
         'actionFrontControllerSetMedia',
         'actionFrontControllerInitAfter',
+        'actionEmailSendBefore',
     ];
 
     public function __construct()
@@ -152,7 +155,8 @@ class Pensopay extends PaymentModule
 
         // The order states are only hidden: existing orders still use them. Their IDs stay in Configuration for a reinstall.
         return Db::getInstance()->execute(
-            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_TRANSACTION . '`, `' . _DB_PREFIX_ . self::TABLE_CALLBACK_EVENT . '`'
+            'DROP TABLE IF EXISTS `' . _DB_PREFIX_ . self::TABLE_TRANSACTION . '`, `' . _DB_PREFIX_ . self::TABLE_CALLBACK_EVENT . '`, `'
+            . _DB_PREFIX_ . self::TABLE_HELD_EMAIL . '`'
         )
             && Db::getInstance()->update('order_state', ['deleted' => 1], '`module_name` = \'' . pSQL((string) $this->name) . '\'')
             && parent::uninstall();
@@ -225,6 +229,7 @@ class Pensopay extends PaymentModule
     /**
      * pensopay_transaction: one row per payment attempt. Amounts are in minor units.
      * pensopay_callback_event: one row per processed callback; the unique event_key makes handling idempotent.
+     * pensopay_held_email: emails held back until the order is paid; no unique key, as a split cart holds one per order.
      */
     private function installTables(): bool
     {
@@ -264,6 +269,16 @@ class Pensopay extends PaymentModule
                 PRIMARY KEY (`id_pensopay_callback_event`),
                 UNIQUE KEY `event_key` (`event_key`),
                 KEY `payment_id` (`payment_id`)
+            )' . $options
+        ) && Db::getInstance()->execute(
+            'CREATE TABLE IF NOT EXISTS `' . _DB_PREFIX_ . self::TABLE_HELD_EMAIL . '` (
+                `id_pensopay_held_email` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `reference` VARCHAR(36) NOT NULL,
+                `template` VARCHAR(64) NOT NULL,
+                `mail_args` MEDIUMTEXT NOT NULL,
+                `date_add` DATETIME NOT NULL,
+                PRIMARY KEY (`id_pensopay_held_email`),
+                KEY `reference` (`reference`)
             )' . $options
         );
     }
@@ -394,6 +409,20 @@ class Pensopay extends PaymentModule
         if ($cancelUrl !== null) {
             Tools::redirect($cancelUrl);
         }
+    }
+
+    /**
+     * Holds back confirmation emails until the order is paid. Returning false stops Mail::Send.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function hookActionEmailSendBefore(array $params): bool
+    {
+        if (!self::isPhpVersionSupported()) {
+            return true;
+        }
+
+        return (new EmailInterceptor((string) $this->name))->intercept($params);
     }
 
     /**

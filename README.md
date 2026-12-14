@@ -16,6 +16,13 @@ On PHP below 8.1 the module refuses to install. If it is already installed, the 
 2. Install it from **Modules > Module Manager** in the back office.
 3. Enter your Pensopay API key in the module configuration.
 
+## Known bugs
+
+The order is created before the customer pays, which causes these problems in core PrestaShop flows. Both have been checked on PrestaShop 8.1 and 9.2.
+
+- **Vouchers are lost when a payment is cancelled or fails to start** ([ENG-3773](https://linear.app/pensopay/issue/ENG-3773)). The restored cart has no voucher. A single-use code stays used up, because the cancelled order still counts its quantity and the per-customer limit.
+- **Out-of-stock orders with back-order status on** ([ENG-3795](https://linear.app/pensopay/issue/ENG-3795)). With "Enable back-order status" on, core moves the order to "On backorder (not paid)" when it is created. The customer gets an email before paying, and a cancelled or failed payment leaves the order open with its stock reserved.
+
 ## Development
 
 ### Quick start
