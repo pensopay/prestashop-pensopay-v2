@@ -24,6 +24,12 @@ use PensoPay\PrestaShop\Api\Log\FileLogger;
 use PensoPay\PrestaShop\Api\Log\LogLevel;
 use PensoPay\PrestaShop\Api\PensopayClient;
 use PensoPay\PrestaShop\Service\AvailableMethodsCache;
+use PensoPay\PrestaShop\Service\Callback\CallbackDispatcher;
+use PensoPay\PrestaShop\Service\Callback\CallbackProcessor;
+use PensoPay\PrestaShop\Service\Callback\Payment\AuthorizedHandler;
+use PensoPay\PrestaShop\Service\Callback\Payment\CanceledHandler;
+use PensoPay\PrestaShop\Service\Callback\Payment\CapturedHandler;
+use PensoPay\PrestaShop\Service\Callback\Payment\RefundedHandler;
 use Symfony\Component\HttpClient\HttpClient;
 
 if (!defined('_PS_VERSION_')) {
@@ -86,6 +92,27 @@ final class ClientFactory
     public static function createSignatureVerifier(): SignatureVerifier
     {
         return new SignatureVerifier((string) self::get(self::CONFIG_PRIVATE_KEY));
+    }
+
+    // recurring and mandate are registered without handlers: subscriptions add theirs here.
+    public static function createCallbackProcessor(): CallbackProcessor
+    {
+        $logger = self::createLogger();
+
+        return new CallbackProcessor(
+            self::createSignatureVerifier(),
+            new CallbackDispatcher([
+                'payment' => [
+                    'authorized' => new AuthorizedHandler($logger),
+                    'captured' => new CapturedHandler($logger),
+                    'refunded' => new RefundedHandler($logger),
+                    'canceled' => new CanceledHandler($logger),
+                ],
+                'recurring' => [],
+                'mandate' => [],
+            ]),
+            $logger
+        );
     }
 
     private static function get(string $key): ?string
