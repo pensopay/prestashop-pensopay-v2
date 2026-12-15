@@ -16,17 +16,15 @@ On PHP below 8.1 the module refuses to install. If it is already installed, the 
 2. Install it from **Modules > Module Manager** in the back office.
 3. Enter your Pensopay API key in the module configuration.
 
-## Emails
+## Orders
 
-The order is created before the customer pays, in the state "Awaiting pensopay payment". The module holds back emails until the order is paid:
+The order is created when pensopay authorizes the payment, not when the customer goes to the payment window. A cancelled, failed or abandoned payment leaves no order, and the customer keeps their cart, vouchers included.
 
-- **Order confirmation:** the customer gets PrestaShop's order confirmation once the order reaches a paid state, such as "Payment authorized". They get it once, also if the order is marked paid again.
-- **New-order alert:** if the Mail Alerts module (`ps_emailalerts`) is set to notify the merchant of new orders, that email is held back too. It arrives together with the confirmation, so the merchant is only alerted about paid orders.
-- **Cancelled payments:** the customer gets no confirmation and no "order cancelled" email, and the held emails are deleted. This also applies when the merchant cancels an unpaid order in the back office.
-- **Abandoned payments:** if the customer closes the payment page and the order is never paid or cancelled, its held emails are deleted after 30 days.
-- **The module's own order states** send no emails.
-
-While the payment is pending, the held emails are stored in the `pensopay_held_email` table. They contain the customer's name, address and order details.
+- **Who creates the order:** usually the `payment.authorized` callback. If the customer is back on the shop before the callback has arrived, the return page asks pensopay about the payment and creates the order itself. A lock on the cart makes sure only one of them does, and a cart never gets more than one order.
+- **Order reference:** each payment attempt gets a random 9-character ID, such as `XKBKNABJK`. It is sent to pensopay as the `order_id` and becomes the order's reference.
+- **Order state:** "Payment authorized". If the payment doesn't match the cart, the order is created in "Payment review needed", with the reason as a private message on the order. A mismatch is a different amount, currency or test mode, or a cart that changed in another tab while the customer was paying.
+- **A second payment for the same cart,** for example from a second payment window, gets no order. The module cancels it at pensopay and adds a private note on the existing order. When a customer starts a new payment, the cart's previous open payment is cancelled first.
+- **Emails:** PrestaShop sends the order confirmation, and Mail Alerts (`ps_emailalerts`) the new-order alert, when the order is created, as with any other payment module. The module's own order states send no emails.
 
 ## Callbacks
 
@@ -45,14 +43,7 @@ Rejected callbacks, unreadable bodies and temporary errors are logged in `var/lo
 
 The callback works while the shop is in maintenance mode. It renders no theme, sets no cookies and never redirects.
 
-Each payment event is handled by its own class in `src/Service/Callback/`. For now the handlers for `payment.authorized`, `payment.captured`, `payment.refunded` and `payment.canceled` only log the event. Subscription callbacks (`recurring` and `mandate`) can be supported later by registering their handlers in `ClientFactory::createCallbackProcessor()`.
-
-## Known bugs
-
-The order is created before the customer pays, which causes these problems in core PrestaShop flows. Both have been checked on PrestaShop 8.1 and 9.2.
-
-- **Vouchers are lost when a payment is cancelled or fails to start** ([ENG-3773](https://linear.app/pensopay/issue/ENG-3773)). The restored cart has no voucher. A single-use code stays used up, because the cancelled order still counts its quantity and the per-customer limit.
-- **Out-of-stock orders with back-order status on** ([ENG-3795](https://linear.app/pensopay/issue/ENG-3795)). With "Enable back-order status" on, core moves the order to "On backorder (not paid)" when it is created. The customer gets an email before paying, and a cancelled or failed payment leaves the order open with its stock reserved.
+Each payment event is handled by its own class in `src/Service/Callback/`. The `payment.authorized` handler creates the order (see [Orders](#orders)). The handlers for `payment.captured`, `payment.refunded` and `payment.canceled` only log the event for now. Subscription callbacks (`recurring` and `mandate`) can be supported later by registering their handlers in `ClientFactory::createCallbackProcessor()`.
 
 ## Development
 
