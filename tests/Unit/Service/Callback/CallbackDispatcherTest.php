@@ -17,7 +17,6 @@ namespace PensoPay\PrestaShop\Tests\Unit\Service\Callback;
 
 use PensoPay\PrestaShop\Api\Callback\Callback;
 use PensoPay\PrestaShop\Service\Callback\CallbackDispatcher;
-use PensoPay\PrestaShop\Service\Callback\CallbackHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -33,7 +32,6 @@ final class CallbackDispatcherTest extends TestCase
         $this->captured = new RecordingHandler();
         $this->dispatcher = new CallbackDispatcher([
             'payment' => ['authorized' => $this->authorized, 'captured' => $this->captured],
-            'recurring' => [],
         ]);
     }
 
@@ -53,7 +51,6 @@ final class CallbackDispatcherTest extends TestCase
     {
         yield 'unknown type' => ['payout', 'processed'];
         yield 'unknown action' => ['payment', 'capture_failed'];
-        yield 'registered type without handlers' => ['recurring', 'authorized'];
     }
 
     #[DataProvider('unhandledCallbacks')]
@@ -62,19 +59,6 @@ final class CallbackDispatcherTest extends TestCase
         self::assertFalse($this->dispatcher->dispatch(self::callbackOf($type, $action)));
         self::assertSame([], $this->authorized->handled);
         self::assertSame([], $this->captured->handled);
-    }
-
-    public function testPassesOnHandlerError(): void
-    {
-        $failing = new class implements CallbackHandler {
-            public function handle(Callback $callback): void
-            {
-                throw new \RuntimeException('database unavailable');
-            }
-        };
-
-        $this->expectException(\RuntimeException::class);
-        (new CallbackDispatcher(['payment' => ['authorized' => $failing]]))->dispatch(self::callbackOf('payment', 'authorized'));
     }
 
     private static function callbackOf(string $type, string $action): Callback

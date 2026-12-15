@@ -28,6 +28,25 @@ The order is created before the customer pays, in the state "Awaiting pensopay p
 
 While the payment is pending, the held emails are stored in the `pensopay_held_email` table. They contain the customer's name, address and order details.
 
+## Callbacks
+
+Pensopay tells the shop what happened to a payment by sending a callback to `index.php?fc=module&module=pensopay&controller=callback`. The module sends this URL with each payment, so there is nothing to set up in the pensopay app.
+
+Each callback is signed with the account's private key, which the module stores in `PENSOPAY_PRIVATE_KEY`. The module checks the signature before it reads anything in the callback. Until the key is set, every callback is rejected.
+
+| Response | When | Pensopay retries |
+|---|---|---|
+| 200 | The callback was processed, or safely ignored: an unknown type or event, or a body the module can't read | No |
+| 401 | The signature is missing or wrong | Yes |
+| 405 | The request is not a POST | Yes |
+| 500 | A temporary error, such as the database being unavailable | Yes, every hour, up to 12 times |
+
+Rejected and ignored callbacks are logged in `var/logs/pensopay-YYYY-MM-DD.log`, without the callback body, which holds the customer's address.
+
+The callback works while the shop is in maintenance mode. It renders no theme, sets no cookies and never redirects.
+
+Each payment event is handled by its own class in `src/Service/Callback/`. For now the handlers for `payment.authorized`, `payment.captured`, `payment.refunded` and `payment.canceled` only log the event. Subscription callbacks (`recurring` and `mandate`) can be supported later by registering their handlers in `ClientFactory::createCallbackProcessor()`.
+
 ## Known bugs
 
 The order is created before the customer pays, which causes these problems in core PrestaShop flows. Both have been checked on PrestaShop 8.1 and 9.2.
@@ -82,7 +101,7 @@ The back office is at `/admin-dev` on each shop. The exact image tags are pinned
 
 ### Smoke test
 
-`make smoke V=81` starts the shop, installs and uninstalls the module, and checks each step in the database. It refuses to run if the module is already installed, so it never touches a module you have set up.
+`make smoke V=81` starts the shop, installs and uninstalls the module, and checks each step in the database. It also sends callbacks to the installed module, including one in maintenance mode, and checks the response codes. It refuses to run if the module is already installed, so it never touches a module you have set up.
 
 To test without touching your local shop, use a separate Compose project. It uses the same port, so stop your local shop for that version first:
 

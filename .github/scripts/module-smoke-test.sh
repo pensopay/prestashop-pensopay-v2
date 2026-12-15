@@ -11,6 +11,9 @@
 # After install, every hook in EXPECTED_HOOKS must be registered. After
 # uninstall, no hook registrations may remain.
 #
+# After the first install, the callback endpoint must answer 401, 405 and 200
+# with no body and no cookie, also in maintenance mode.
+#
 # Set LEGACY_PHP_TAG to an image of the same PrestaShop version on PHP below
 # 8.1 to also test the PHP version guard. The script then installs the module,
 # switches the same shop to that image (no reinstall of PrestaShop), and checks
@@ -188,6 +191,44 @@ install_and_check() {
   done
 }
 
+# POSTs (or GETs with method GET) to the callback endpoint and checks the status. Every answer must have
+# an empty body (no theme) and set no cookie. Args: label, expected status, method, body, signature.
+callback_request() {
+  local label="$1" expected="$2" method="$3" body="$4" signature="$5" headers code
+  headers="$(mktemp)"
+  local args=(-s -o /dev/null -D "$headers" -w '%{http_code}' -X "$method" -H "Host: localhost:$PORT"
+    "http://127.0.0.1:$PORT/index.php?fc=module&module=${MODULE}&controller=callback")
+  if [ "$method" = "POST" ]; then args+=(-H 'Content-Type: application/json' --data-binary "$body"); fi
+  if [ -n "$signature" ]; then args+=(-H "Pensopay-Signature: $signature"); fi
+  code="$(curl "${args[@]}")"
+  [ "$code" = "$expected" ] || { cat "$headers"; fail "callback, $label: expected HTTP $expected, got $code"; }
+  ! grep -qi '^set-cookie:' "$headers" || { cat "$headers"; fail "callback, $label: response sets a cookie"; }
+  ! grep -qi '^content-length: [1-9]' "$headers" || fail "callback, $label: response has a body"
+  rm -f "$headers"
+  echo "OK: callback, $label: HTTP $code, no body, no cookie."
+}
+
+check_callback_endpoint() {
+  local key="smoke-test-private-key"
+  local body='{"type":"payment","event":"payment.authorized","resource_id":999000001,"resource":{}}'
+  local signature shop_enable
+  signature="$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$key" | sed 's/^.*= //')"
+  # Uninstall deletes this key again, like the rest of the module's configuration.
+  sql "INSERT INTO ps_configuration (name, value, date_add, date_upd) VALUES ('PENSOPAY_PRIVATE_KEY', '${key}', NOW(), NOW())"
+
+  callback_request "no signature" 401 POST "$body" ""
+  callback_request "wrong signature" 401 POST "$body" "$(printf '0%.0s' {1..64})"
+  callback_request "GET" 405 GET "" ""
+  callback_request "signed payment.authorized" 200 POST "$body" "$signature"
+
+  shop_enable="$(sql "SELECT value FROM ps_configuration WHERE name = 'PS_SHOP_ENABLE' LIMIT 1")"
+  sql "UPDATE ps_configuration SET value = '0' WHERE name = 'PS_SHOP_ENABLE'"
+  local status=0
+  ( callback_request "maintenance mode" 401 POST "$body" "" ) || status=$?
+  sql "UPDATE ps_configuration SET value = '${shop_enable}' WHERE name = 'PS_SHOP_ENABLE'"
+  [ "$status" -eq 0 ] || exit 1
+}
+
 uninstall_and_check() {
   local id state rows
   id="$(module_id)"
@@ -243,6 +284,7 @@ fi
 
 install_and_check
 first_state_ids="$STATE_IDS"
+check_callback_endpoint
 uninstall_and_check
 
 # A reinstall must reuse the order states instead of creating new ones.

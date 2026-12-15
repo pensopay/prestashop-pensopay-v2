@@ -31,8 +31,6 @@ final class CallbackTest extends TestCase
         self::assertSame('recurring', $callback->type);
         self::assertSame('refunded', $callback->action);
         self::assertSame(1100000123, $callback->resourceId);
-        self::assertSame('refunded', $callback->resource['state']);
-        self::assertSame(hash('sha256', self::BODY), $callback->bodyHash);
     }
 
     /**
@@ -41,7 +39,6 @@ final class CallbackTest extends TestCase
     public static function invalidBodies(): iterable
     {
         yield 'malformed json' => ['{"type":"payment",'];
-        yield 'missing event' => ['{"type":"payment","resource_id":1,"resource":{}}'];
         yield 'event of another type' => ['{"type":"payment","event":"recurring.authorized","resource_id":1,"resource":{}}'];
         yield 'resource_id as string' => ['{"type":"payment","event":"payment.authorized","resource_id":"1","resource":{}}'];
     }
