@@ -26,7 +26,6 @@ if (!defined('_PS_VERSION_')) {
  */
 final class OrderStates
 {
-    public const PENDING = 'PENSOPAY_OS_PENDING';
     public const AUTHORIZED = 'PENSOPAY_OS_AUTHORIZED';
     // The callback did not match the order (amount, currency or test mode).
     public const REVIEW = 'PENSOPAY_OS_REVIEW';
@@ -36,11 +35,6 @@ final class OrderStates
      * paid also sets logable, which counts the order in statistics.
      */
     public const DEFINITIONS = [
-        self::PENDING => [
-            'names' => ['en' => 'Awaiting pensopay payment', 'da' => 'Afventer pensopay-betaling'],
-            'color' => '#4169E1',
-            'paid' => false,
-        ],
         self::AUTHORIZED => [
             'names' => ['en' => 'Payment authorized', 'da' => 'Betaling autoriseret'],
             'color' => '#32CD32',
@@ -54,7 +48,7 @@ final class OrderStates
     ];
 
     /**
-     * @param self::PENDING|self::AUTHORIZED|self::REVIEW $key
+     * @param self::AUTHORIZED|self::REVIEW $key
      *
      * @throws \RuntimeException when the module was installed without the state
      */

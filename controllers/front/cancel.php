@@ -12,7 +12,7 @@
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  */
 use PensoPay\PrestaShop\PrestaShop\CancelHandler;
-use PensoPay\PrestaShop\PrestaShop\CartRestorer;
+use PensoPay\PrestaShop\PrestaShop\CheckoutLink;
 use PensoPay\PrestaShop\PrestaShop\ReturnMessages;
 use PensoPay\PrestaShop\PrestaShop\ReturnRequestVerifier;
 use PensoPay\PrestaShop\Service\Payment\CancelAction;
@@ -44,22 +44,25 @@ class PensopayCancelModuleFrontController extends ModuleFrontController
 
         $messages = new ReturnMessages($this->context);
         $verified = (new ReturnRequestVerifier())->verify(Tools::getValue('id_cart'), Tools::getValue('key'));
-        if ($verified === null || $verified->order === null) {
+        if ($verified === null) {
             $this->errors[] = $messages->cartNotFound();
             $this->redirectWithNotifications($link->getPageLink('cart', true, null, ['action' => 'show']));
 
             return;
         }
 
-        $action = (new CancelHandler($module, $this->context))->handle($verified, $verified->order);
-        $confirmationUrl = $verified->confirmationUrl($link, (int) $module->id);
-        if ($action === CancelAction::Confirmation && $confirmationUrl !== null) {
-            Tools::redirect($confirmationUrl);
+        $action = (new CancelHandler($module))->handle($verified);
+        if ($action === CancelAction::Confirmation) {
+            // Paid after all. The return page shows the confirmation, or creates the order first if the callback hasn't.
+            Tools::redirect($link->getModuleLink((string) $module->name, 'return', [
+                'id_cart' => (int) $verified->cart->id,
+                'key' => (string) $verified->customer->secure_key,
+            ], true));
 
             return;
         }
 
-        $this->errors[] = $action === CancelAction::RestoreFailed ? $messages->paymentFailed() : $messages->paymentCancelled();
-        $this->redirectWithNotifications((new CartRestorer($this->context))->checkoutUrl($link));
+        $this->errors[] = $action === CancelAction::Failed ? $messages->paymentFailed() : $messages->paymentCancelled();
+        $this->redirectWithNotifications(CheckoutLink::url($this->context, $link));
     }
 }

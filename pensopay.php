@@ -11,13 +11,10 @@
  * @copyright Since 2026 Pensopay
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  */
-use PensoPay\PrestaShop\PrestaShop\EmailInterceptor;
 use PensoPay\PrestaShop\PrestaShop\FrontAssets;
-use PensoPay\PrestaShop\PrestaShop\HeldEmailReleaser;
 use PensoPay\PrestaShop\PrestaShop\Installer;
 use PensoPay\PrestaShop\PrestaShop\PaymentOptionsProvider;
 use PensoPay\PrestaShop\PrestaShop\PaymentReturnRenderer;
-use PensoPay\PrestaShop\PrestaShop\PendingCartRecovery;
 use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
 
 if (!defined('_PS_VERSION_')) {
@@ -61,15 +58,12 @@ class Pensopay extends PaymentModule
     ];
 
     // Dropped on uninstall. Installer creates them; the smoke test checks both lists match.
-    private const TABLES = ['pensopay_transaction', 'pensopay_callback_event', 'pensopay_held_email'];
+    private const TABLES = ['pensopay_transaction', 'pensopay_callback_event'];
 
     private const HOOKS = [
         'paymentOptions',
         'displayPaymentReturn',
         'actionFrontControllerSetMedia',
-        'actionFrontControllerInitAfter',
-        'actionEmailSendBefore',
-        'actionOrderStatusPostUpdate',
     ];
 
     public function __construct()
@@ -176,52 +170,6 @@ class Pensopay extends PaymentModule
         $controller = $context !== null ? $context->controller : null;
         if ($controller instanceof FrontController) {
             FrontAssets::register($controller, (string) $this->name);
-        }
-    }
-
-    /**
-     * Runs after core dropped a session cart that already has an order, e.g. after browser back from the payment window.
-     *
-     * @param array<string, mixed> $params
-     */
-    public function hookActionFrontControllerInitAfter(array $params): void
-    {
-        $context = $this->supportedContext();
-        $controller = $params['controller'] ?? null;
-        if ($context === null || !$controller instanceof FrontController) {
-            return;
-        }
-
-        $cancelUrl = (new PendingCartRecovery($this, $context))->cancelUrlFor($controller);
-        if ($cancelUrl !== null) {
-            Tools::redirect($cancelUrl);
-        }
-    }
-
-    /**
-     * Holds back confirmation emails until the order is paid. Returning false stops Mail::Send.
-     *
-     * @param array<string, mixed> $params
-     */
-    public function hookActionEmailSendBefore(array $params): bool
-    {
-        if (!self::isPhpVersionSupported()) {
-            return true;
-        }
-
-        return (new EmailInterceptor((string) $this->name))->intercept($params);
-    }
-
-    /**
-     * Sends the held-back emails once the order is paid.
-     *
-     * @param array<string, mixed> $params
-     */
-    public function hookActionOrderStatusPostUpdate(array $params): void
-    {
-        $newState = $params['newOrderStatus'] ?? null;
-        if (self::isPhpVersionSupported() && $newState instanceof OrderState) {
-            (new HeldEmailReleaser((string) $this->name))->onStatusChange((int) ($params['id_order'] ?? 0), $newState);
         }
     }
 

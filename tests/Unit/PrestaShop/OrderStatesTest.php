@@ -25,6 +25,6 @@ final class OrderStatesTest extends TestCase
     {
         $this->expectException(\RuntimeException::class);
 
-        OrderStates::id(OrderStates::PENDING, new InMemoryConfigStore());
+        OrderStates::id(OrderStates::AUTHORIZED, new InMemoryConfigStore());
     }
 }

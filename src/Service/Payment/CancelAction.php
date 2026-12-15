@@ -23,6 +23,7 @@ enum CancelAction
 {
     // The payment went through despite the cancel.
     case Confirmation;
-    case RestoreCancelled;
-    case RestoreFailed;
+    // Back to checkout with the unchanged cart, with a cancelled or a failed message.
+    case Cancelled;
+    case Failed;
 }

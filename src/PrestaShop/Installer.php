@@ -44,7 +44,6 @@ final class Installer
     /**
      * pensopay_transaction: one row per payment attempt. Amounts are in minor units. id_order is NULL until the payment is authorized.
      * pensopay_callback_event: one row per processed callback; the unique event_key makes handling idempotent.
-     * pensopay_held_email: emails held back until the order is paid; no unique key, as a split cart holds one per order.
      */
     private function installTables(): bool
     {
@@ -82,14 +81,6 @@ final class Installer
                 PRIMARY KEY (`id_pensopay_callback_event`),
                 UNIQUE KEY `event_key` (`event_key`),
                 KEY `payment_id` (`payment_id`)',
-            HeldEmailRepository::TABLE => '
-                `id_pensopay_held_email` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-                `reference` VARCHAR(36) NOT NULL,
-                `template` VARCHAR(64) NOT NULL,
-                `mail_args` MEDIUMTEXT NOT NULL,
-                `date_add` DATETIME NOT NULL,
-                PRIMARY KEY (`id_pensopay_held_email`),
-                KEY `reference` (`reference`)',
         ];
 
         $options = ' ENGINE=' . _MYSQL_ENGINE_ . ' DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
@@ -137,7 +128,7 @@ final class Installer
             }
             $state->module_name = $moduleName;
             $state->color = $definition['color'];
-            // No state email: the order confirmation is held back until the order is paid (EmailInterceptor).
+            // No state email: core sends the order confirmation when the order is created.
             $state->send_email = false;
             $state->paid = $definition['paid'];
             $state->logable = $definition['paid'];
