@@ -23,7 +23,8 @@ The order is created when pensopay authorizes the payment, not when the customer
 - **Who creates the order:** usually the `payment.authorized` callback. If the customer is back on the shop before the callback has arrived, the return page asks pensopay about the payment and creates the order itself. A lock on the cart makes sure only one of them does, and a cart never gets more than one order.
 - **Order reference:** each payment attempt gets a random 9-character ID, such as `XKBKNABJK`. It is sent to pensopay as the `order_id` and becomes the order's reference.
 - **Order state:** "Payment authorized". If the payment doesn't match the cart, the order is created in "Payment review needed", with the reason as a private message on the order. A mismatch is a different amount, currency or test mode, or a cart that changed in another tab while the customer was paying.
-- **A second payment for the same cart,** for example from a second payment window, gets no order. The module cancels it at pensopay and adds a private note on the existing order. When a customer starts a new payment, the cart's previous open payment is cancelled first.
+- **A second payment for the same cart,** for example from a second payment window, gets no order. The module cancels it at pensopay and adds a private note on the existing order.
+- **Paying again for the same cart:** if the cart's previous payment is still open and the amount, currency, payment method and test mode are unchanged, the customer goes back to that payment instead of a new one. Otherwise the previous payment is cancelled and a new one is created.
 - **Emails:** PrestaShop sends the order confirmation, and Mail Alerts (`ps_emailalerts`) the new-order alert, when the order is created, as with any other payment module. The module's own order states send no emails.
 
 ## Callbacks

@@ -19,12 +19,14 @@ use PensoPay\PrestaShop\Api\Dto\PaymentState;
 use PensoPay\PrestaShop\Api\Dto\Request\Address;
 use PensoPay\PrestaShop\Api\Exception\PensopayException;
 use PensoPay\PrestaShop\Api\PensopayClient;
+use PensoPay\PrestaShop\Service\Payment\MinorUnits;
 use PensoPay\PrestaShop\Service\Payment\PaymentCheck;
 use PensoPay\PrestaShop\Service\Payment\PaymentGuard;
 use PensoPay\PrestaShop\Service\Payment\PaymentIdBuilder;
 use PensoPay\PrestaShop\Service\Payment\PaymentInput;
 use PensoPay\PrestaShop\Service\Payment\PaymentRejection;
 use PensoPay\PrestaShop\Service\Payment\PaymentRequestBuilder;
+use PensoPay\PrestaShop\Service\Payment\PaymentReuse;
 
 if (!defined('_PS_VERSION_')) {
     exit;
@@ -72,9 +74,10 @@ final class PaymentStarter
         try {
             $client = ClientFactory::create((string) $this->module->version);
 
-            $paid = $this->closePreviousAttempt($cart, $customer, $client);
-            if ($paid !== null) {
-                return $paid;
+            $currency = strtoupper((string) (new \Currency((int) $cart->id_currency))->iso_code);
+            $previous = $this->handlePreviousAttempt($cart, $customer, $client, $method, MinorUnits::fromDecimal($total, $currency), $currency);
+            if ($previous !== null) {
+                return $previous;
             }
 
             $reference = PaymentIdBuilder::build(
@@ -120,12 +123,15 @@ final class PaymentStarter
     }
 
     /**
-     * Cancels the cart's previous payment if it is still open, so an old window can't authorize a second payment.
-     * Errors are only logged: the authorized callback also refuses a second order for the cart.
+     * Reuses the cart's open payment when nothing that matters changed, otherwise cancels it, so an old window can't
+     * authorize a second payment. Errors are only logged: the authorized callback also refuses a second order for the cart.
      *
-     * @return PaymentStartResult|null the return page when the previous payment was already authorized
+     * @param int $amount the current cart total, in minor units
+     *
+     * @return PaymentStartResult|null the open payment's window, or the return page when it was already authorized;
+     *                                 null to create a new payment
      */
-    private function closePreviousAttempt(\Cart $cart, \Customer $customer, PensopayClient $client): ?PaymentStartResult
+    private function handlePreviousAttempt(\Cart $cart, \Customer $customer, PensopayClient $client, string $method, int $amount, string $currency): ?PaymentStartResult
     {
         $previous = $this->transactions->findLatestByCart((int) $cart->id);
         if ($previous === null || $previous->paymentId === null || $previous->orderId !== null
@@ -134,17 +140,20 @@ final class PaymentStarter
         }
 
         try {
-            $state = $client->getPayment($previous->paymentId)->state;
-            if ($state === PaymentState::Authorized || $state === PaymentState::Captured) {
+            $payment = $client->getPayment($previous->paymentId);
+            if ($payment->state === PaymentState::Authorized || $payment->state === PaymentState::Captured) {
                 // Paid in another tab while the callback is on its way: the return page waits for the order.
                 return PaymentStartResult::redirect($this->returnUrl($cart, $customer, 'return'));
             }
-            if ($state === PaymentState::Pending) {
+            if (PaymentReuse::canReuse($payment, $previous->method, $method, $amount, $currency, $client->getEnvironment()->isTest())) {
+                return PaymentStartResult::redirect($payment->link);
+            }
+            if ($payment->state === PaymentState::Pending) {
                 $canceled = $client->cancelPayment($previous->paymentId);
                 $this->transactions->updateState($previous->paymentId, $canceled->stateRaw, 0, $canceled->captured, $canceled->refunded);
             }
         } catch (PensopayException|\RuntimeException|\PrestaShopException $e) {
-            ClientFactory::createLogger()->error('Could not cancel previous pensopay payment', [
+            ClientFactory::createLogger()->error('Could not reuse or cancel previous pensopay payment', [
                 'error' => $e::class,
                 'message' => $e->getMessage(),
                 'payment_id' => $previous->paymentId,
