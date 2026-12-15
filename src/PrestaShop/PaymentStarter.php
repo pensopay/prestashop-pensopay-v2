@@ -80,14 +80,16 @@ final class PaymentStarter
         try {
             $request = PaymentRequestBuilder::build($this->paymentInput($cart, $customer, $method, $reference, $total));
             $client = ClientFactory::create((string) $this->module->version);
-            $this->transactions->reserve(
+            $transactionId = $this->transactions->reserve(
                 (int) $cart->id,
-                (int) $this->module->currentOrder,
                 (int) $cart->id_shop,
                 $reference,
                 $request->currency,
-                $client->getEnvironment()->isTest()
+                $client->getEnvironment()->isTest(),
+                $method,
+                $request->amount
             );
+            $this->transactions->attachOrder($transactionId, (int) $this->module->currentOrder);
             $payment = $client->createPayment($request);
         } catch (PensopayException|\InvalidArgumentException|\RuntimeException|\PrestaShopException $e) {
             // Class and message only: the request holds customer data. A non-https shop URL ends up here too.

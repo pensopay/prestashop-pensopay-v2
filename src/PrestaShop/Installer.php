@@ -42,7 +42,7 @@ final class Installer
     }
 
     /**
-     * pensopay_transaction: one row per payment attempt. Amounts are in minor units.
+     * pensopay_transaction: one row per payment attempt. Amounts are in minor units. id_order is NULL until the payment is authorized.
      * pensopay_callback_event: one row per processed callback; the unique event_key makes handling idempotent.
      * pensopay_held_email: emails held back until the order is paid; no unique key, as a split cart holds one per order.
      */
@@ -52,12 +52,14 @@ final class Installer
         $tables = [
             TransactionRepository::TABLE => '
                 `id_pensopay_transaction` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-                `id_order` INT UNSIGNED NOT NULL,
+                `id_order` INT UNSIGNED NULL,
                 `id_cart` INT UNSIGNED NOT NULL,
                 `id_shop` INT UNSIGNED NOT NULL,
                 `payment_id` BIGINT UNSIGNED NULL,
-                `reference` VARCHAR(36) NOT NULL,
+                `reference` VARCHAR(9) NOT NULL,
+                `method` VARCHAR(32) NOT NULL DEFAULT \'\',
                 `state` VARCHAR(32) NOT NULL DEFAULT \'pending\',
+                `amount` INT UNSIGNED NOT NULL DEFAULT 0,
                 `amount_authorized` INT UNSIGNED NOT NULL DEFAULT 0,
                 `amount_captured` INT UNSIGNED NOT NULL DEFAULT 0,
                 `amount_refunded` INT UNSIGNED NOT NULL DEFAULT 0,

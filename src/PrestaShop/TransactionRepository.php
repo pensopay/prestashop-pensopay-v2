@@ -20,7 +20,8 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * One row per payment attempt: the order reference sent to pensopay, its cart, order, payment ID, state and amounts.
+ * One row per payment attempt: the reference sent to pensopay, its cart, payment ID, state and amounts,
+ * and the order once the payment is authorized.
  */
 final class TransactionRepository
 {
@@ -28,27 +29,52 @@ final class TransactionRepository
     public const TABLE = 'pensopay_transaction';
 
     /**
-     * Called before the API request, so the callback can find the order even if saving the payment ID fails.
+     * Called before the API request, so the callback can find the cart even if saving the payment ID fails.
+     *
+     * @param int $amount sent to pensopay, in minor units
+     *
+     * @return int the row's ID
      *
      * @throws \RuntimeException
      */
-    public function reserve(int $cartId, int $orderId, int $shopId, string $reference, string $currency, bool $testMode): void
+    public function reserve(int $cartId, int $shopId, string $reference, string $currency, bool $testMode, string $method, int $amount): int
     {
+        $db = \Db::getInstance();
         $now = date('Y-m-d H:i:s');
         // Db::insert() does not escape values.
-        $inserted = \Db::getInstance()->insert(self::TABLE, [
+        $inserted = $db->insert(self::TABLE, [
             'id_cart' => (int) $cartId,
-            'id_order' => (int) $orderId,
             'id_shop' => (int) $shopId,
             'reference' => pSQL($reference),
             'currency' => pSQL($currency),
             'test_mode' => (int) $testMode,
+            'method' => pSQL($method),
+            'amount' => (int) $amount,
             'date_add' => $now,
             'date_upd' => $now,
         ]);
 
         if (!$inserted) {
             throw new \RuntimeException('Could not reserve pensopay payment reference ' . $reference);
+        }
+
+        return (int) $db->Insert_ID();
+    }
+
+    /**
+     * @throws \RuntimeException
+     * @throws \PrestaShopDatabaseException in debug mode, like insert()
+     */
+    public function attachOrder(int $transactionId, int $orderId): void
+    {
+        $updated = \Db::getInstance()->update(
+            self::TABLE,
+            ['id_order' => (int) $orderId, 'date_upd' => date('Y-m-d H:i:s')],
+            '`id_pensopay_transaction` = ' . (int) $transactionId
+        );
+
+        if (!$updated) {
+            throw new \RuntimeException('Could not save order ' . $orderId . ' on pensopay transaction ' . $transactionId);
         }
     }
 
@@ -102,10 +128,20 @@ final class TransactionRepository
         return $this->findOne('`payment_id` = ' . (int) $paymentId);
     }
 
-    // Each attempt gets its own order, but the newest row wins should a retry ever reuse one.
     public function findByOrderId(int $orderId): ?Transaction
     {
         return $this->findOne('`id_order` = ' . (int) $orderId . ' ORDER BY `id_pensopay_transaction` DESC');
+    }
+
+    // A cart gets a new row for each payment attempt; the return and cancel pages care about the last one.
+    public function findLatestByCart(int $cartId): ?Transaction
+    {
+        return $this->findOne('`id_cart` = ' . (int) $cartId . ' ORDER BY `id_pensopay_transaction` DESC');
+    }
+
+    public function referenceExists(string $reference): bool
+    {
+        return $this->findByReference($reference) !== null;
     }
 
     /**
@@ -121,12 +157,15 @@ final class TransactionRepository
         }
 
         return new Transaction(
+            (int) $row['id_pensopay_transaction'],
             (string) $row['reference'],
             (int) $row['id_cart'],
-            (int) $row['id_order'],
+            $row['id_order'] !== null ? (int) $row['id_order'] : null,
             (int) $row['id_shop'],
             $row['payment_id'] !== null ? (int) $row['payment_id'] : null,
+            (string) $row['method'],
             (string) $row['state'],
+            (int) $row['amount'],
             (int) $row['amount_authorized'],
             (int) $row['amount_captured'],
             (int) $row['amount_refunded'],
