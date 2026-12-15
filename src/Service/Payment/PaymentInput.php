@@ -28,7 +28,7 @@ final class PaymentInput
 {
     /**
      * @param float $total cart total with tax and shipping, in the cart currency
-     * @param string $reference the PrestaShop order reference, sent as the pensopay order_id
+     * @param string $reference from PaymentIdBuilder, sent as the pensopay order_id; later the order reference
      * @param string $locale PrestaShop language locale, e.g. "da-DK"
      */
     public function __construct(

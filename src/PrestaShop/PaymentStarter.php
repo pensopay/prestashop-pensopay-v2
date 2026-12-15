@@ -15,11 +15,13 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\PrestaShop;
 
+use PensoPay\PrestaShop\Api\Dto\PaymentState;
 use PensoPay\PrestaShop\Api\Dto\Request\Address;
 use PensoPay\PrestaShop\Api\Exception\PensopayException;
-use PensoPay\PrestaShop\Service\Checkout\MethodCatalog;
+use PensoPay\PrestaShop\Api\PensopayClient;
 use PensoPay\PrestaShop\Service\Payment\PaymentCheck;
 use PensoPay\PrestaShop\Service\Payment\PaymentGuard;
+use PensoPay\PrestaShop\Service\Payment\PaymentIdBuilder;
 use PensoPay\PrestaShop\Service\Payment\PaymentInput;
 use PensoPay\PrestaShop\Service\Payment\PaymentRejection;
 use PensoPay\PrestaShop\Service\Payment\PaymentRequestBuilder;
@@ -62,25 +64,24 @@ final class PaymentStarter
             return PaymentStartResult::failed($this->rejectionMessage($rejection));
         }
 
-        // Read once, so the order and the payment get the same amount.
+        // Read once, so the payment and the transaction get the same amount.
         $total = (float) $cart->getOrderTotal(true, \Cart::BOTH);
+        $reference = null;
 
+        // No order is created here: the authorized callback, or the return page, creates it. A failure leaves the cart as it was.
         try {
-            $reference = $this->createPendingOrder($cart, $customer, $total, $method);
-        } catch (\RuntimeException|\PrestaShopException $e) {
-            ClientFactory::createLogger()->error('Could not create order for pensopay payment', [
-                'error' => $e::class,
-                'message' => $e->getMessage(),
-                'cart' => (int) $cart->id,
-            ]);
-
-            return PaymentStartResult::failed($this->apiFailureMessage());
-        }
-
-        try {
-            $request = PaymentRequestBuilder::build($this->paymentInput($cart, $customer, $method, $reference, $total));
             $client = ClientFactory::create((string) $this->module->version);
-            $transactionId = $this->transactions->reserve(
+
+            $paid = $this->closePreviousAttempt($cart, $customer, $client);
+            if ($paid !== null) {
+                return $paid;
+            }
+
+            $reference = PaymentIdBuilder::build(
+                fn (string $id): bool => $this->transactions->referenceExists($id) || count(\Order::getByReference($id)) > 0
+            );
+            $request = PaymentRequestBuilder::build($this->paymentInput($cart, $customer, $method, $reference, $total));
+            $this->transactions->reserve(
                 (int) $cart->id,
                 (int) $cart->id_shop,
                 $reference,
@@ -89,17 +90,17 @@ final class PaymentStarter
                 $method,
                 $request->amount
             );
-            $this->transactions->attachOrder($transactionId, (int) $this->module->currentOrder);
             $payment = $client->createPayment($request);
         } catch (PensopayException|\InvalidArgumentException|\RuntimeException|\PrestaShopException $e) {
             // Class and message only: the request holds customer data. A non-https shop URL ends up here too.
             ClientFactory::createLogger()->error('Could not create pensopay payment', [
                 'error' => $e::class,
                 'message' => $e->getMessage(),
+                'cart' => (int) $cart->id,
                 'reference' => $reference,
             ]);
 
-            return $this->abandonOrder($cart, $reference);
+            return PaymentStartResult::failed($this->apiFailureMessage());
         }
 
         try {
@@ -112,71 +113,45 @@ final class PaymentStarter
         if (!str_starts_with($payment->link, 'https://')) {
             ClientFactory::createLogger()->error('pensopay returned a payment link that is not https', ['reference' => $request->orderId]);
 
-            return $this->abandonOrder($cart, $reference);
+            return PaymentStartResult::failed($this->apiFailureMessage());
         }
-
-        (new PendingCartRecovery($this->module, $this->context))->remember($cart);
 
         return PaymentStartResult::redirect($payment->link);
     }
 
     /**
-     * @return string the order reference, which is also the pensopay order_id
+     * Cancels the cart's previous payment if it is still open, so an old window can't authorize a second payment.
+     * Errors are only logged: the authorized callback also refuses a second order for the cart.
      *
-     * @throws \RuntimeException
-     * @throws \PrestaShopException
+     * @return PaymentStartResult|null the return page when the previous payment was already authorized
      */
-    private function createPendingOrder(\Cart $cart, \Customer $customer, float $total, string $method): string
+    private function closePreviousAttempt(\Cart $cart, \Customer $customer, PensopayClient $client): ?PaymentStartResult
     {
-        $this->module->validateOrder(
-            (int) $cart->id,
-            OrderStates::id(OrderStates::PENDING),
-            $total,
-            $this->paymentName($method),
-            null,
-            [],
-            (int) $cart->id_currency,
-            false,
-            (string) $customer->secure_key
-        );
-
-        $reference = (string) $this->module->currentOrderReference;
-        if ($reference === '' || (int) $this->module->currentOrder <= 0) {
-            throw new \RuntimeException('validateOrder did not create an order');
+        $previous = $this->transactions->findLatestByCart((int) $cart->id);
+        if ($previous === null || $previous->paymentId === null || $previous->orderId !== null
+            || $previous->state !== PaymentState::Pending->value) {
+            return null;
         }
 
-        return $reference;
-    }
-
-    /**
-     * The order's payment text, e.g. "Pensopay Payments (MobilePay)". Shown in the order list, invoices and order history.
-     * The card brand isn't known yet, so cards show as "Card".
-     */
-    private function paymentName(string $method): string
-    {
-        $label = MethodCatalog::label($method, null)
-            ?? $this->context->getTranslator()->trans('Card', [], 'Modules.Pensopay.Shop');
-
-        return (string) $this->module->displayName . ' (' . $label . ')';
-    }
-
-    // Orders are never reused: cancel this one and give the customer a copy of the cart, so a retry gets a new order.
-    private function abandonOrder(\Cart $cart, string $reference): PaymentStartResult
-    {
-        // Separate, so the customer still gets the cart back when the order can't be cancelled.
         try {
-            (new PendingOrderCanceller())->cancel($reference);
-        } catch (\RuntimeException|\PrestaShopException $e) {
-            ClientFactory::createLogger()->error('Could not cancel order after failed pensopay payment', [
+            $state = $client->getPayment($previous->paymentId)->state;
+            if ($state === PaymentState::Authorized || $state === PaymentState::Captured) {
+                // Paid in another tab while the callback is on its way: the return page waits for the order.
+                return PaymentStartResult::redirect($this->returnUrl($cart, $customer, 'return'));
+            }
+            if ($state === PaymentState::Pending) {
+                $canceled = $client->cancelPayment($previous->paymentId);
+                $this->transactions->updateState($previous->paymentId, $canceled->stateRaw, 0, $canceled->captured, $canceled->refunded);
+            }
+        } catch (PensopayException|\RuntimeException|\PrestaShopException $e) {
+            ClientFactory::createLogger()->error('Could not cancel previous pensopay payment', [
                 'error' => $e::class,
                 'message' => $e->getMessage(),
-                'reference' => $reference,
+                'payment_id' => $previous->paymentId,
             ]);
         }
 
-        (new CartRestorer($this->context))->restoreOrLog($cart, 'failed pensopay payment');
-
-        return PaymentStartResult::failed($this->apiFailureMessage());
+        return null;
     }
 
     private function paymentCheck(\Cart $cart, \Customer $customer, string $method): PaymentCheck
@@ -219,16 +194,11 @@ final class PaymentStarter
         return false;
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     private function paymentInput(\Cart $cart, \Customer $customer, string $method, string $reference, float $total): PaymentInput
     {
-        $cartId = (int) $cart->id;
-        $link = $this->context->link;
-        if (!$link instanceof \Link) {
-            throw new \RuntimeException('No link builder in context');
-        }
-        // Secure key, not amounts or customer data: the return and cancel controllers check it against the cart.
-        $returnParams = ['id_cart' => $cartId, 'key' => (string) $customer->secure_key];
-        $name = (string) $this->module->name;
         $language = $this->context->language;
 
         return new PaymentInput(
@@ -238,11 +208,39 @@ final class PaymentStarter
             locale: $language instanceof \Language ? (string) $language->locale : '',
             billingAddress: self::address(new \Address((int) $cart->id_address_invoice), (string) $customer->email),
             shippingAddress: self::address(new \Address((int) $cart->id_address_delivery), null),
-            successUrl: $link->getModuleLink($name, 'return', $returnParams, true),
-            cancelUrl: $link->getModuleLink($name, 'cancel', $returnParams, true),
-            callbackUrl: $link->getModuleLink($name, 'callback', [], true),
+            successUrl: $this->returnUrl($cart, $customer, 'return'),
+            cancelUrl: $this->returnUrl($cart, $customer, 'cancel'),
+            callbackUrl: $this->link()->getModuleLink((string) $this->module->name, 'callback', [], true),
             method: $method,
         );
+    }
+
+    /**
+     * Secure key, not amounts or customer data: the return and cancel controllers check it against the cart.
+     *
+     * @param 'return'|'cancel' $controller
+     *
+     * @throws \RuntimeException
+     */
+    private function returnUrl(\Cart $cart, \Customer $customer, string $controller): string
+    {
+        return $this->link()->getModuleLink((string) $this->module->name, $controller, [
+            'id_cart' => (int) $cart->id,
+            'key' => (string) $customer->secure_key,
+        ], true);
+    }
+
+    /**
+     * @throws \RuntimeException
+     */
+    private function link(): \Link
+    {
+        $link = $this->context->link;
+        if (!$link instanceof \Link) {
+            throw new \RuntimeException('No link builder in context');
+        }
+
+        return $link;
     }
 
     private static function address(\Address $address, ?string $email): Address

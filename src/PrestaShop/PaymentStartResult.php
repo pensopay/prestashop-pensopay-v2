@@ -20,7 +20,8 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * Either the payment window URL or a translated message for the customer.
+ * Either a URL to redirect to (the payment window, or the return page when an earlier attempt was already paid)
+ * or a translated message for the customer.
  */
 final class PaymentStartResult
 {
