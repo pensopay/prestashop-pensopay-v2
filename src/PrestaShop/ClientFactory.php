@@ -95,7 +95,7 @@ final class ClientFactory
     }
 
     // recurring and mandate are registered without handlers: subscriptions add theirs here.
-    public static function createCallbackProcessor(): CallbackProcessor
+    public static function createCallbackProcessor(\PaymentModule $module, \Context $context): CallbackProcessor
     {
         $logger = self::createLogger();
 
@@ -103,7 +103,7 @@ final class ClientFactory
             self::createSignatureVerifier(),
             new CallbackDispatcher([
                 'payment' => [
-                    'authorized' => new AuthorizedHandler($logger),
+                    'authorized' => new AuthorizedHandler(new PaymentOrderCreator($module, $context, $logger), $logger),
                     'captured' => new CapturedHandler($logger),
                     'refunded' => new RefundedHandler($logger),
                     'canceled' => new CanceledHandler($logger),

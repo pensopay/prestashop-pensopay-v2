@@ -47,7 +47,11 @@ class PensopayCallbackModuleFrontController extends ModuleFrontController
     public function postProcess()
     {
         try {
-            $status = ClientFactory::createCallbackProcessor()->process(
+            $module = $this->module;
+            if (!$module instanceof PaymentModule) {
+                throw new RuntimeException('The pensopay module could not be loaded');
+            }
+            $status = ClientFactory::createCallbackProcessor($module, $this->context)->process(
                 (string) ($_SERVER['REQUEST_METHOD'] ?? ''),
                 (string) file_get_contents('php://input'),
                 isset($_SERVER['HTTP_PENSOPAY_SIGNATURE']) ? (string) $_SERVER['HTTP_PENSOPAY_SIGNATURE'] : null
