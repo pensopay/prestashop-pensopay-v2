@@ -64,6 +64,19 @@ final class CallbackProcessorTest extends TestCase
         self::assertStringNotContainsString('Jane Doe', (string) json_encode($this->logger->entries));
     }
 
+    public function testRejectsCallbackWithoutConfiguredPrivateKey(): void
+    {
+        $processor = new CallbackProcessor(
+            new SignatureVerifier(''),
+            new CallbackDispatcher(['payment' => ['authorized' => $this->handler]]),
+            $this->logger
+        );
+
+        self::assertSame(401, $processor->process('POST', self::BODY, self::sign(self::BODY)));
+        self::assertSame([], $this->handler->handled);
+        self::assertStringContainsString('no private key', $this->logger->entries[0]['message'] ?? '');
+    }
+
     public function testRejectsOtherMethods(): void
     {
         self::assertSame(405, $this->process('GET', self::BODY, self::sign(self::BODY)));
@@ -71,20 +84,22 @@ final class CallbackProcessorTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, string}>
      */
     public static function ignoredBodies(): iterable
     {
-        yield 'unreadable' => ['{"type":"payment"}'];
-        yield 'no handler' => ['{"type":"payout","event":"payout.processed","resource_id":1,"resource":{}}'];
+        yield 'unreadable' => ['{"type":"payment"}', 'error'];
+        yield 'no handler' => ['{"type":"payout","event":"payout.processed","resource_id":1,"resource":{}}', 'debug'];
     }
 
     #[DataProvider('ignoredBodies')]
-    public function testAnswersOkAndLogsIgnoredCallback(string $body): void
+    public function testAnswersOkAndLogsIgnoredCallback(string $body, string $level): void
     {
+        $this->logger = new MemoryLogger(debug: true);
+
         self::assertSame(200, $this->process('POST', $body, self::sign($body)));
         self::assertSame([], $this->handler->handled);
-        self::assertSame('error', $this->logger->entries[0]['level'] ?? null);
+        self::assertSame($level, $this->logger->entries[0]['level'] ?? null);
     }
 
     public function testAnswersServerErrorWhenHandlerFails(): void

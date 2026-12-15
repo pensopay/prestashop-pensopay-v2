@@ -52,6 +52,11 @@ final class SignatureVerifier
         return hash_equals(hash_hmac('sha256', $rawBody, $this->privateKey), $signature);
     }
 
+    public function hasPrivateKey(): bool
+    {
+        return $this->privateKey !== '';
+    }
+
     /**
      * @return array<string, string|null>
      */

@@ -53,6 +53,13 @@ final class CallbackProcessor
             return self::METHOD_NOT_ALLOWED;
         }
 
+        // Logged apart from a bad signature, so a missing setting isn't mistaken for a forged callback.
+        if (!$this->verifier->hasPrivateKey()) {
+            $this->logger->error('Rejected pensopay callback: no private key configured');
+
+            return self::UNAUTHORIZED;
+        }
+
         // Nothing in the body is read before this check. The body is never logged: it holds customer addresses.
         if (!$this->verifier->isValid($rawBody, $signature)) {
             $this->logger->error('Rejected pensopay callback with invalid signature', [
@@ -86,7 +93,8 @@ final class CallbackProcessor
         }
 
         if (!$handled) {
-            $this->logger->error('Ignored pensopay callback without handler', $context);
+            // Debug, not error: routine events such as payment.authorize_failed have no handler.
+            $this->logger->debug('Ignored pensopay callback without handler', $context);
 
             return self::OK;
         }

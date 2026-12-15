@@ -32,7 +32,7 @@ While the payment is pending, the held emails are stored in the `pensopay_held_e
 
 Pensopay tells the shop what happened to a payment by sending a callback to `index.php?fc=module&module=pensopay&controller=callback`. The module sends this URL with each payment, so there is nothing to set up in the pensopay app.
 
-Each callback is signed with the account's private key, which the module stores in `PENSOPAY_PRIVATE_KEY`. The module checks the signature before it reads anything in the callback. Until the key is set, every callback is rejected.
+Each callback is signed with the account's private key, which the module stores in `PENSOPAY_PRIVATE_KEY`. The module checks the signature before it reads anything in the callback. Until the key is set, every callback is rejected, and the log says the key is missing.
 
 | Response | When | Pensopay retries |
 |---|---|---|
@@ -41,7 +41,7 @@ Each callback is signed with the account's private key, which the module stores 
 | 405 | The request is not a POST | Yes |
 | 500 | A temporary error, such as the database being unavailable | Yes, every hour, up to 12 times |
 
-Rejected and ignored callbacks are logged in `var/logs/pensopay-YYYY-MM-DD.log`, without the callback body, which holds the customer's address.
+Rejected callbacks, unreadable bodies and temporary errors are logged in `var/logs/pensopay-YYYY-MM-DD.log`, without the callback body, which holds the customer's address. Callbacks with no handler, such as `payment.authorize_failed` for a declined card, are routine, so they are logged only when the log level is debug.
 
 The callback works while the shop is in maintenance mode. It renders no theme, sets no cookies and never redirects.
 
