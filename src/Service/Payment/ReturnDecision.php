@@ -20,7 +20,7 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * What the return page does. It only reads the order; the callback is what marks it paid.
+ * What the return page does, once it has tried to create a late order.
  */
 final class ReturnDecision
 {
@@ -28,9 +28,10 @@ final class ReturnDecision
     {
         return match ($status) {
             OrderStatus::Paid => ReturnAction::Confirmation,
+            // Not authorized yet, or pensopay couldn't be asked: wait for the callback.
             OrderStatus::Pending => ReturnAction::Processing,
             OrderStatus::Failed => ReturnAction::Failed,
-            // A verified cart without an order, e.g. the copy put back after a cancel.
+            // A verified cart that never started a pensopay payment.
             OrderStatus::None => ReturnAction::NotFound,
         };
     }

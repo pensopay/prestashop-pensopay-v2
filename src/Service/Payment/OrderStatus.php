@@ -15,34 +15,44 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\Service\Payment;
 
+use PensoPay\PrestaShop\Api\Dto\PaymentState;
+
 if (!defined('_PS_VERSION_')) {
     exit;
 }
 
 /**
- * Where the PrestaShop order is, as far as the return and cancel pages care. The pensopay side is PaymentState.
+ * Where the cart's payment is, as far as the return, status and cancel pages care. The pensopay side is PaymentState.
  */
 enum OrderStatus: string
 {
+    // A cart without any pensopay payment.
     case None = 'none';
+    // Payment started, no order yet: the order is created on authorization.
     case Pending = 'pending';
     case Paid = 'paid';
     case Failed = 'failed';
 
     /**
-     * Any state other than pending, cancelled or error means the order moved on after payment
-     * (paid, shipped, refunded, ...), so it counts as paid.
+     * An order exists only once the payment was authorized, so any order state other than cancelled or error counts as paid,
+     * "Payment review needed" included. Without an order, the cart's latest transaction decides.
      *
-     * @param int|null $currentState null when the cart has no order
-     * @param int[] $failedStates e.g. PS_OS_CANCELED and PS_OS_ERROR
+     * @param int|null $orderState null when the cart has no order
+     * @param string|null $transactionState the cart's latest pensopay transaction; null when it has none
+     * @param int[] $failedOrderStates e.g. PS_OS_CANCELED and PS_OS_ERROR
      */
-    public static function fromOrderState(?int $currentState, int $pendingState, array $failedStates): self
+    public static function of(?int $orderState, ?string $transactionState, array $failedOrderStates): self
     {
+        if ($orderState !== null) {
+            return in_array($orderState, $failedOrderStates, true) ? self::Failed : self::Paid;
+        }
+
+        $closed = [PaymentState::Canceled->value, PaymentState::Rejected->value, PaymentState::Expired->value];
+
         return match (true) {
-            $currentState === null => self::None,
-            $currentState === $pendingState => self::Pending,
-            in_array($currentState, $failedStates, true) => self::Failed,
-            default => self::Paid,
+            $transactionState === null => self::None,
+            in_array($transactionState, $closed, true) => self::Failed,
+            default => self::Pending,
         };
     }
 

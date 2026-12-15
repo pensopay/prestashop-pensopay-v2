@@ -29,9 +29,9 @@ final class ReturnDecisionTest extends TestCase
     public static function cases(): iterable
     {
         yield 'paid goes to confirmation' => [OrderStatus::Paid, ReturnAction::Confirmation];
-        yield 'callback not arrived yet' => [OrderStatus::Pending, ReturnAction::Processing];
-        yield 'cancelled order' => [OrderStatus::Failed, ReturnAction::Failed];
-        yield 'cart without order' => [OrderStatus::None, ReturnAction::NotFound];
+        yield 'not authorized yet' => [OrderStatus::Pending, ReturnAction::Processing];
+        yield 'payment failed' => [OrderStatus::Failed, ReturnAction::Failed];
+        yield 'cart without payment' => [OrderStatus::None, ReturnAction::NotFound];
     }
 
     #[DataProvider('cases')]

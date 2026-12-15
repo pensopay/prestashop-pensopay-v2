@@ -46,8 +46,9 @@ final class CancelHandler
      */
     public function handle(VerifiedReturn $verified, \Order $order): CancelAction
     {
-        $local = OrderStatusReader::of($order);
-        $paymentId = $this->transactions->findByReference((string) $order->reference)?->paymentId;
+        $transaction = $this->transactions->findByReference((string) $order->reference);
+        $local = OrderStatusReader::of($order, $transaction);
+        $paymentId = $transaction?->paymentId;
         $remote = $paymentId !== null ? $this->fetchState($paymentId) : null;
 
         $action = CancelDecision::decide($local, $remote);

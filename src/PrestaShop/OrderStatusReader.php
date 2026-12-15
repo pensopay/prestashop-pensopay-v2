@@ -24,13 +24,13 @@ if (!defined('_PS_VERSION_')) {
 final class OrderStatusReader
 {
     /**
-     * @throws \RuntimeException when the pending state is not installed
+     * @param Transaction|null $transaction the cart's latest; only read when there is no order
      */
-    public static function of(?\Order $order): OrderStatus
+    public static function of(?\Order $order, ?Transaction $transaction): OrderStatus
     {
-        return OrderStatus::fromOrderState(
+        return OrderStatus::of(
             $order !== null ? (int) $order->getCurrentState() : null,
-            OrderStates::id(OrderStates::PENDING),
+            $transaction?->state,
             [(int) \Configuration::get('PS_OS_CANCELED'), (int) \Configuration::get('PS_OS_ERROR')]
         );
     }

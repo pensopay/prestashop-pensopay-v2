@@ -13,6 +13,7 @@
  */
 use PensoPay\PrestaShop\PrestaShop\OrderStatusReader;
 use PensoPay\PrestaShop\PrestaShop\ReturnRequestVerifier;
+use PensoPay\PrestaShop\PrestaShop\TransactionRepository;
 use PensoPay\PrestaShop\Service\Payment\OrderStatus;
 
 if (!defined('_PS_VERSION_')) {
@@ -35,7 +36,10 @@ class PensopayStatusModuleFrontController extends ModuleFrontController
         $verified = (new ReturnRequestVerifier())->verify(Tools::getValue('id_cart'), Tools::getValue('key'));
 
         // A failed check also says pending, so the endpoint can't be used to probe carts.
-        $status = $verified === null ? OrderStatus::Pending : OrderStatusReader::of($verified->order);
+        // Database only, no API call per poll: the callback creates the order, or the return page on reload.
+        $status = $verified === null
+            ? OrderStatus::Pending
+            : OrderStatusReader::of($verified->order, (new TransactionRepository())->findLatestByCart((int) $verified->cart->id));
 
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');

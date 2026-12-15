@@ -21,26 +21,29 @@ use PHPUnit\Framework\TestCase;
 
 final class OrderStatusTest extends TestCase
 {
-    private const PENDING = 14;
     private const FAILED = [6, 8];
+    private const REVIEW = 15;
 
     /**
-     * @return iterable<string, array{int|null, OrderStatus}>
+     * @return iterable<string, array{int|null, string|null, OrderStatus}>
      */
     public static function states(): iterable
     {
-        yield 'no order' => [null, OrderStatus::None];
-        yield 'awaiting payment' => [self::PENDING, OrderStatus::Pending];
-        yield 'cancelled' => [6, OrderStatus::Failed];
-        yield 'payment error' => [8, OrderStatus::Failed];
+        yield 'no payment started' => [null, null, OrderStatus::None];
+        yield 'paying, no order yet' => [null, 'pending', OrderStatus::Pending];
+        yield 'authorized, order not created yet' => [null, 'authorized', OrderStatus::Pending];
+        yield 'payment cancelled' => [null, 'canceled', OrderStatus::Failed];
+        yield 'card rejected' => [null, 'rejected', OrderStatus::Failed];
+        yield 'order cancelled' => [6, 'authorized', OrderStatus::Failed];
+        yield 'payment review needed' => [self::REVIEW, 'authorized', OrderStatus::Paid];
         // Shipped or refunded orders were paid first.
-        yield 'shipped' => [4, OrderStatus::Paid];
+        yield 'shipped' => [4, 'captured', OrderStatus::Paid];
     }
 
     #[DataProvider('states')]
-    public function testMapsOrderState(?int $state, OrderStatus $expected): void
+    public function testMapsOrderAndTransactionState(?int $orderState, ?string $transactionState, OrderStatus $expected): void
     {
-        self::assertSame($expected, OrderStatus::fromOrderState($state, self::PENDING, self::FAILED));
+        self::assertSame($expected, OrderStatus::of($orderState, $transactionState, self::FAILED));
     }
 
     /**

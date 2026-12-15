@@ -11,10 +11,14 @@
  * @copyright Since 2026 Pensopay
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  */
-use PensoPay\PrestaShop\PrestaShop\CartRestorer;
+use PensoPay\PrestaShop\PrestaShop\CheckoutLink;
+use PensoPay\PrestaShop\PrestaShop\ClientFactory;
+use PensoPay\PrestaShop\PrestaShop\LatePaymentResolver;
 use PensoPay\PrestaShop\PrestaShop\OrderStatusReader;
+use PensoPay\PrestaShop\PrestaShop\PaymentOrderCreator;
 use PensoPay\PrestaShop\PrestaShop\ReturnMessages;
 use PensoPay\PrestaShop\PrestaShop\ReturnRequestVerifier;
+use PensoPay\PrestaShop\PrestaShop\TransactionRepository;
 use PensoPay\PrestaShop\PrestaShop\VerifiedReturn;
 use PensoPay\PrestaShop\Service\Payment\ReturnAction;
 use PensoPay\PrestaShop\Service\Payment\ReturnDecision;
@@ -24,7 +28,8 @@ if (!defined('_PS_VERSION_')) {
 }
 
 /**
- * The payment window's success URL. Only reads the order: the callback is what creates the payment record and marks it paid.
+ * The payment window's success URL. Shows the confirmation once the order exists. The callback normally creates it;
+ * when the callback is late, this page asks pensopay and creates it the same way.
  */
 class PensopayReturnModuleFrontController extends ModuleFrontController
 {
@@ -69,8 +74,22 @@ class PensopayReturnModuleFrontController extends ModuleFrontController
         }
 
         $messages = new ReturnMessages($this->context);
-        $verified = (new ReturnRequestVerifier())->verify(Tools::getValue('id_cart'), Tools::getValue('key'));
-        $action = $verified !== null ? ReturnDecision::decide(OrderStatusReader::of($verified->order)) : ReturnAction::NotFound;
+        $verifier = new ReturnRequestVerifier();
+        $verified = $verifier->verify(Tools::getValue('id_cart'), Tools::getValue('key'));
+
+        $module = $this->module;
+        if ($verified !== null && $verified->order === null && $module instanceof PaymentModule) {
+            // The callback may be late or blocked: ask pensopay, so a paid customer isn't left waiting. Then read the order again.
+            $logger = ClientFactory::createLogger();
+            (new LatePaymentResolver($module, new PaymentOrderCreator($module, $this->context, $logger), $logger))->resolve($verified->cart);
+            $verified = $verifier->verify(Tools::getValue('id_cart'), Tools::getValue('key'));
+        }
+
+        $action = ReturnAction::NotFound;
+        if ($verified !== null) {
+            $transaction = (new TransactionRepository())->findLatestByCart((int) $verified->cart->id);
+            $action = ReturnDecision::decide(OrderStatusReader::of($verified->order, $transaction));
+        }
 
         if ($verified === null || $action === ReturnAction::NotFound) {
             $this->errors[] = $messages->cartNotFound();
@@ -87,11 +106,9 @@ class PensopayReturnModuleFrontController extends ModuleFrontController
         }
 
         if ($action === ReturnAction::Failed) {
-            // The order was cancelled, e.g. by the cancel page in another tab: same outcome as a failed payment.
-            $restorer = new CartRestorer($this->context);
-            $restorer->restoreOrLog($verified->cart, 'failed pensopay payment');
+            // E.g. a rejected card, or the cancel page in another tab. No order was made, so the cart is still in the session.
             $this->errors[] = $messages->paymentFailed();
-            $this->redirectWithNotifications($restorer->checkoutUrl($link));
+            $this->redirectWithNotifications(CheckoutLink::url($this->context, $link));
 
             return;
         }

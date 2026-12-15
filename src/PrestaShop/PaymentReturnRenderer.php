@@ -48,14 +48,8 @@ final class PaymentReturnRenderer
             return '';
         }
 
-        try {
-            $status = OrderStatusReader::of($order);
-        } catch (\RuntimeException $e) {
-            ClientFactory::createLogger()->error('Could not read order status for confirmation page', ['message' => $e->getMessage(), 'order' => (int) $order->id]);
-
-            return '';
-        }
-
+        // The order exists, so its state decides and no transaction is needed.
+        $status = OrderStatusReader::of($order, null);
         $view = PaymentReturnView::create($status, $status === OrderStatus::Paid ? $this->loadPayment($order) : null);
         if ($view === null) {
             return '';
