@@ -36,7 +36,6 @@ final class PaymentReturnView
      * @param string|null $status one of the STATUS_ constants, null when there is nothing useful to tell
      */
     private function __construct(
-        public readonly bool $pending,
         public readonly ?string $methodLabel,
         public readonly bool $card,
         public readonly ?string $status,
@@ -51,22 +50,21 @@ final class PaymentReturnView
     public static function create(OrderStatus $orderStatus, ?Payment $payment): ?self
     {
         return match ($orderStatus) {
-            OrderStatus::Pending => new self(true, null, false, null),
             OrderStatus::Paid => self::paid($payment),
-            OrderStatus::Failed, OrderStatus::None => null,
+            // An order exists here, so Pending and None can't occur.
+            OrderStatus::Pending, OrderStatus::Failed, OrderStatus::None => null,
         };
     }
 
     private static function paid(?Payment $payment): self
     {
         if ($payment === null) {
-            return new self(false, null, false, null);
+            return new self(null, false, null);
         }
 
         $method = $payment->method;
 
         return new self(
-            false,
             $method !== null ? MethodCatalog::label($method, $payment->brand) : null,
             $method === 'card',
             self::status($payment),

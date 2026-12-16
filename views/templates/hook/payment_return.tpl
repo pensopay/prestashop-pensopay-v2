@@ -10,7 +10,7 @@
  * @copyright Since 2026 Pensopay
  * @license   https://opensource.org/licenses/AFL-3.0 Academic Free License version 3.0
  *}
-<section class="pensopay-payment-return{if $pensopay_payment_return.pending} pensopay-payment-return--pending{/if}">
+<section class="pensopay-payment-return">
   <h3 class="pensopay-payment-return__title">{$pensopay_payment_return.title|escape:'html':'UTF-8'}</h3>
   {if $pensopay_payment_return.message}
     <p class="pensopay-payment-return__message">{$pensopay_payment_return.message|escape:'html':'UTF-8'}</p>

@@ -39,20 +39,8 @@ final class PaymentReturnViewTest extends TestCase
         $view = PaymentReturnView::create(OrderStatus::Paid, self::payment());
 
         self::assertNotNull($view);
-        self::assertFalse($view->pending);
         self::assertSame('Visa', $view->methodLabel);
         self::assertSame(PaymentReturnView::STATUS_AUTHORIZED, $view->status);
-    }
-
-    // The order state is the source of truth: a pending order never shows payment details.
-    public function testPendingOrderShowsNoDetails(): void
-    {
-        $view = PaymentReturnView::create(OrderStatus::Pending, self::payment());
-
-        self::assertNotNull($view);
-        self::assertTrue($view->pending);
-        self::assertNull($view->methodLabel);
-        self::assertNull($view->status);
     }
 
     public function testFailedOrderShowsNothing(): void
@@ -65,7 +53,6 @@ final class PaymentReturnViewTest extends TestCase
         $view = PaymentReturnView::create(OrderStatus::Paid, null);
 
         self::assertNotNull($view);
-        self::assertFalse($view->pending);
         self::assertNull($view->methodLabel);
         self::assertNull($view->status);
     }

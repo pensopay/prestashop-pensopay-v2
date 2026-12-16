@@ -82,16 +82,12 @@ final class PaymentReturnRenderer
     }
 
     /**
-     * @return array{pending: bool, title: string, message: string|null, details: list<array{label: string, value: string}>}
+     * @return array{title: string, message: string|null, details: list<array{label: string, value: string}>}
      */
     private function templateVars(PaymentReturnView $view): array
     {
         $translator = $this->context->getTranslator();
         $title = $translator->trans('Payment details', [], 'Modules.Pensopay.Shop');
-
-        if ($view->pending) {
-            return ['pending' => true, 'title' => $title, 'message' => (new ReturnMessages($this->context))->processingTimeout(), 'details' => []];
-        }
 
         $method = $view->methodLabel ?? ($view->card ? $translator->trans('Card', [], 'Modules.Pensopay.Shop') : null);
         $status = match ($view->status) {
@@ -109,7 +105,6 @@ final class PaymentReturnRenderer
         }
 
         return [
-            'pending' => false,
             'title' => $title,
             'message' => $details === [] ? $translator->trans('Your payment has been received.', [], 'Modules.Pensopay.Shop') : null,
             'details' => $details,
