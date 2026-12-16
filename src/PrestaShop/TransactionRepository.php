@@ -15,6 +15,8 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\PrestaShop;
 
+use PensoPay\PrestaShop\Api\Dto\Payment;
+
 if (!defined('_PS_VERSION_')) {
     exit;
 }
@@ -96,25 +98,27 @@ final class TransactionRepository
     }
 
     /**
+     * Saves the payment's state and amounts as pensopay reported them.
+     *
      * @throws \RuntimeException
      * @throws \PrestaShopDatabaseException in debug mode, like insert()
      */
-    public function updateState(int $paymentId, string $state, int $authorized, int $captured, int $refunded): void
+    public function recordState(Payment $payment): void
     {
         $updated = \Db::getInstance()->update(
             self::TABLE,
             [
-                'state' => pSQL($state),
-                'amount_authorized' => (int) $authorized,
-                'amount_captured' => (int) $captured,
-                'amount_refunded' => (int) $refunded,
+                'state' => pSQL($payment->stateRaw),
+                'amount_authorized' => $payment->state?->isPaid() === true ? $payment->amount : 0,
+                'amount_captured' => $payment->captured,
+                'amount_refunded' => $payment->refunded,
                 'date_upd' => date('Y-m-d H:i:s'),
             ],
-            '`payment_id` = ' . (int) $paymentId
+            '`payment_id` = ' . $payment->id
         );
 
         if (!$updated) {
-            throw new \RuntimeException('Could not update pensopay transaction for payment ' . $paymentId);
+            throw new \RuntimeException('Could not update pensopay transaction for payment ' . $payment->id);
         }
     }
 

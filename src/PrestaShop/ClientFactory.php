@@ -98,13 +98,14 @@ final class ClientFactory
     public static function createCallbackProcessor(\PaymentModule $module, \Context $context): CallbackProcessor
     {
         $logger = self::createLogger();
+        $orders = new PaymentOrderCreator($module, $context, $logger);
 
         return new CallbackProcessor(
             self::createSignatureVerifier(),
             new CallbackDispatcher([
                 'payment' => [
-                    'authorized' => new AuthorizedHandler(new PaymentOrderCreator($module, $context, $logger), $logger),
-                    'captured' => new CapturedHandler($logger),
+                    'authorized' => new AuthorizedHandler($orders, $logger),
+                    'captured' => new CapturedHandler($orders, $logger),
                     'refunded' => new RefundedHandler($logger),
                     'canceled' => new CanceledHandler($logger),
                 ],

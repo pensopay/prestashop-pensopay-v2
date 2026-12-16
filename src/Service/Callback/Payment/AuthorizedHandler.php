@@ -16,8 +16,6 @@ declare(strict_types=1);
 namespace PensoPay\PrestaShop\Service\Callback\Payment;
 
 use PensoPay\PrestaShop\Api\Callback\Callback;
-use PensoPay\PrestaShop\Api\Dto\Payment;
-use PensoPay\PrestaShop\Api\Exception\UnexpectedResponseException;
 use PensoPay\PrestaShop\Api\Log\ApiLogger;
 use PensoPay\PrestaShop\Service\Callback\CallbackHandler;
 use PensoPay\PrestaShop\Service\Payment\OrderCreator;
@@ -42,15 +40,8 @@ final class AuthorizedHandler implements CallbackHandler
      */
     public function handle(Callback $callback): void
     {
-        try {
-            $payment = Payment::fromArray($callback->resource);
-        } catch (UnexpectedResponseException $e) {
-            // A retry sends the same body, so it would fail the same way.
-            $this->logger->error('Ignored payment.authorized callback with unreadable payment', [
-                'resource_id' => $callback->resourceId,
-                'message' => $e->getMessage(),
-            ]);
-
+        $payment = CallbackPayment::read($callback, $this->logger);
+        if ($payment === null) {
             return;
         }
 

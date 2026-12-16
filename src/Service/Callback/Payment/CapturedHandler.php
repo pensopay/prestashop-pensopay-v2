@@ -18,23 +18,36 @@ namespace PensoPay\PrestaShop\Service\Callback\Payment;
 use PensoPay\PrestaShop\Api\Callback\Callback;
 use PensoPay\PrestaShop\Api\Log\ApiLogger;
 use PensoPay\PrestaShop\Service\Callback\CallbackHandler;
+use PensoPay\PrestaShop\Service\Payment\OrderCreator;
 
 if (!defined('_PS_VERSION_')) {
     exit;
 }
 
 /**
- * payment.captured. Only logs for now: ENG-3785 updates the captured amount and order state here.
+ * payment.captured: creates the order if payment.authorized didn't, e.g. it kept failing and auto-capture came first.
+ * ENG-3785 updates the captured amount and order state here.
  */
 final class CapturedHandler implements CallbackHandler
 {
     public function __construct(
+        private readonly OrderCreator $orders,
         private readonly ApiLogger $logger,
     ) {
     }
 
+    /**
+     * @throws \Exception from OrderCreator on a temporary failure, so pensopay retries
+     */
     public function handle(Callback $callback): void
     {
-        $this->logger->debug('Received payment.captured callback', ['resource_id' => $callback->resourceId]);
+        $payment = CallbackPayment::read($callback, $this->logger);
+        if ($payment === null) {
+            return;
+        }
+
+        // Usually Exists: the authorized callback or the return page created it.
+        $result = $this->orders->create($payment);
+        $this->logger->debug('Handled payment.captured callback', ['payment_id' => $payment->id, 'result' => $result->name]);
     }
 }

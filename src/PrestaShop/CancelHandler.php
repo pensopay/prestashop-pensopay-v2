@@ -61,7 +61,7 @@ final class CancelHandler
         }
 
         // Saved, so the return and status pages show the failure without asking pensopay again.
-        if ($remote !== null && in_array($remote->state, [PaymentState::Canceled, PaymentState::Rejected, PaymentState::Expired], true)) {
+        if ($remote?->state?->isClosed() === true) {
             $this->saveState($remote);
         }
 
@@ -94,7 +94,7 @@ final class CancelHandler
     private function saveState(Payment $payment): void
     {
         try {
-            $this->transactions->updateState($payment->id, $payment->stateRaw, 0, $payment->captured, $payment->refunded);
+            $this->transactions->recordState($payment);
         } catch (\RuntimeException|\PrestaShopException $e) {
             ClientFactory::createLogger()->error('Could not save cancelled pensopay payment', ['payment_id' => $payment->id, 'message' => $e->getMessage()]);
         }

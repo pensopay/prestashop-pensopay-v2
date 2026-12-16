@@ -16,10 +16,7 @@ declare(strict_types=1);
 namespace PensoPay\PrestaShop\Tests\Unit\Service\Callback\Payment;
 
 use PensoPay\PrestaShop\Api\Callback\Callback;
-use PensoPay\PrestaShop\Api\Dto\Payment;
 use PensoPay\PrestaShop\Service\Callback\Payment\AuthorizedHandler;
-use PensoPay\PrestaShop\Service\Payment\OrderCreation;
-use PensoPay\PrestaShop\Service\Payment\OrderCreator;
 use PensoPay\PrestaShop\Tests\Unit\Api\Log\MemoryLogger;
 use PHPUnit\Framework\TestCase;
 
@@ -76,25 +73,5 @@ final class AuthorizedHandlerTest extends TestCase
     private static function orders(?\RuntimeException $failure = null): RecordingOrderCreator
     {
         return new RecordingOrderCreator($failure);
-    }
-}
-
-final class RecordingOrderCreator implements OrderCreator
-{
-    /** @var list<Payment> */
-    public array $payments = [];
-
-    public function __construct(private readonly ?\RuntimeException $failure)
-    {
-    }
-
-    public function create(Payment $payment): OrderCreation
-    {
-        if ($this->failure !== null) {
-            throw $this->failure;
-        }
-        $this->payments[] = $payment;
-
-        return OrderCreation::Created;
     }
 }

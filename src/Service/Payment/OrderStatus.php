@@ -47,11 +47,9 @@ enum OrderStatus: string
             return in_array($orderState, $failedOrderStates, true) ? self::Failed : self::Paid;
         }
 
-        $closed = [PaymentState::Canceled->value, PaymentState::Rejected->value, PaymentState::Expired->value];
-
         return match (true) {
             $transactionState === null => self::None,
-            in_array($transactionState, $closed, true) => self::Failed,
+            PaymentState::tryFrom($transactionState)?->isClosed() === true => self::Failed,
             default => self::Pending,
         };
     }

@@ -56,7 +56,7 @@ final class PaymentOrderCreator implements OrderCreator
      */
     public function create(Payment $payment): OrderCreation
     {
-        if ($payment->state !== PaymentState::Authorized && $payment->state !== PaymentState::Captured) {
+        if ($payment->state?->isPaid() !== true) {
             return OrderCreation::NotAuthorized;
         }
 
@@ -157,7 +157,7 @@ final class PaymentOrderCreator implements OrderCreator
         );
 
         $this->transactions->attachOrder($transaction->id, (int) $this->module->currentOrder);
-        $this->transactions->updateState($payment->id, $payment->stateRaw, $payment->amount, $payment->captured, $payment->refunded);
+        $this->transactions->recordState($payment);
 
         return OrderCreation::Created;
     }
@@ -171,7 +171,7 @@ final class PaymentOrderCreator implements OrderCreator
         $canceled = false;
         try {
             $result = $this->client()->cancelPayment($payment->id);
-            $this->transactions->updateState($payment->id, $result->stateRaw, 0, $result->captured, $result->refunded);
+            $this->transactions->recordState($result);
             $canceled = $result->state === PaymentState::Canceled;
         } catch (PensopayException|\RuntimeException|\PrestaShopException $e) {
             $this->logger->error('Could not cancel second pensopay payment for cart', ['payment_id' => $payment->id, 'error' => $e::class]);

@@ -141,7 +141,7 @@ final class PaymentStarter
 
         try {
             $payment = $client->getPayment($previous->paymentId);
-            if ($payment->state === PaymentState::Authorized || $payment->state === PaymentState::Captured) {
+            if ($payment->state?->isPaid() === true) {
                 // Paid in another tab while the callback is on its way: the return page waits for the order.
                 return PaymentStartResult::redirect($this->returnUrl($cart, $customer, 'return'));
             }
@@ -149,8 +149,7 @@ final class PaymentStarter
                 return PaymentStartResult::redirect($payment->link);
             }
             if ($payment->state === PaymentState::Pending) {
-                $canceled = $client->cancelPayment($previous->paymentId);
-                $this->transactions->updateState($previous->paymentId, $canceled->stateRaw, 0, $canceled->captured, $canceled->refunded);
+                $this->transactions->recordState($client->cancelPayment($previous->paymentId));
             }
         } catch (PensopayException|\RuntimeException|\PrestaShopException $e) {
             ClientFactory::createLogger()->error('Could not reuse or cancel previous pensopay payment', [

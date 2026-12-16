@@ -31,4 +31,16 @@ enum PaymentState: string
     case Canceled = 'canceled';
     case Rejected = 'rejected';
     case Expired = 'expired';
+
+    // The money is held or taken, so the payment gets an order.
+    public function isPaid(): bool
+    {
+        return $this === self::Authorized || $this === self::Captured;
+    }
+
+    // Final without money moving: the customer can pay again.
+    public function isClosed(): bool
+    {
+        return $this === self::Canceled || $this === self::Rejected || $this === self::Expired;
+    }
 }

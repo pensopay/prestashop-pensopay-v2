@@ -32,8 +32,7 @@ final class CancelDecision
     public static function decide(OrderStatus $local, ?PaymentState $remote): CancelAction
     {
         // Money moved, so never send the customer back to pay again. Refunded means it was paid first.
-        if ($local === OrderStatus::Paid
-            || in_array($remote, [PaymentState::Authorized, PaymentState::Captured, PaymentState::Refunded], true)) {
+        if ($local === OrderStatus::Paid || $remote?->isPaid() === true || $remote === PaymentState::Refunded) {
             return CancelAction::Confirmation;
         }
 

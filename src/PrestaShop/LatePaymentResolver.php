@@ -59,18 +59,12 @@ final class LatePaymentResolver
 
         try {
             $payment = $this->client()->getPayment($transaction->paymentId);
-            match ($payment->state) {
-                PaymentState::Authorized, PaymentState::Captured => $this->orders->create($payment),
+            if ($payment->state?->isPaid() === true) {
+                $this->orders->create($payment);
+            } elseif ($payment->state?->isClosed() === true) {
                 // Lets the return and status pages show the failure without asking pensopay again.
-                PaymentState::Rejected, PaymentState::Canceled, PaymentState::Expired => $this->transactions->updateState(
-                    $payment->id,
-                    $payment->stateRaw,
-                    0,
-                    $payment->captured,
-                    $payment->refunded
-                ),
-                default => null,
-            };
+                $this->transactions->recordState($payment);
+            }
         } catch (\Exception $e) {
             $this->logger->error('Could not resolve pensopay payment on return', [
                 'error' => $e::class,

@@ -44,7 +44,7 @@ Rejected callbacks, unreadable bodies and temporary errors are logged in `var/lo
 
 The callback works while the shop is in maintenance mode. It renders no theme, sets no cookies and never redirects.
 
-Each payment event is handled by its own class in `src/Service/Callback/`. The `payment.authorized` handler creates the order (see [Orders](#orders)). The handlers for `payment.captured`, `payment.refunded` and `payment.canceled` only log the event for now. Subscription callbacks (`recurring` and `mandate`) can be supported later by registering their handlers in `ClientFactory::createCallbackProcessor()`.
+Each payment event is handled by its own class in `src/Service/Callback/`. The `payment.authorized` handler creates the order (see [Orders](#orders)). The `payment.captured` handler also creates it if it doesn't exist yet, in case the authorized callback never got through. The handlers for `payment.refunded` and `payment.canceled` only log the event for now. Subscription callbacks (`recurring` and `mandate`) can be supported later by registering their handlers in `ClientFactory::createCallbackProcessor()`.
 
 ## Development
 
