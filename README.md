@@ -35,10 +35,12 @@ Each callback is signed with the account's private key, which the module stores 
 
 | Response | When | Pensopay retries |
 |---|---|---|
-| 200 | The callback was processed, or safely ignored: an unknown type or event, or a body the module can't read | No |
+| 200 | The callback was processed, or safely ignored: an unknown type or event, a body the module can't read, or a repeat of a callback already processed | No |
 | 401 | The signature is missing or wrong | Yes |
 | 405 | The request is not a POST | Yes |
 | 500 | A temporary error, such as the database being unavailable | Yes, every hour, up to 12 times |
+
+Pensopay can send the same callback more than once. Each handled callback is recorded in `pensopay_callback_event`, keyed by a hash of its body, so a repeat is answered with 200 and changes nothing. A callback that failed is processed again when pensopay retries it. If the shop stopped while processing a callback, for example because PHP timed out, a retry processes it again once 5 minutes have passed.
 
 Rejected callbacks, unreadable bodies and temporary errors are logged in `var/logs/pensopay-YYYY-MM-DD.log`, without the callback body, which holds the customer's address. Callbacks with no handler, such as `payment.authorize_failed` for a declined card, are routine, so they are logged only when the log level is debug.
 
