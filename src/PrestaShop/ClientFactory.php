@@ -112,6 +112,7 @@ final class ClientFactory
                 'recurring' => [],
                 'mandate' => [],
             ]),
+            new CallbackEventRepository(),
             $logger
         );
     }

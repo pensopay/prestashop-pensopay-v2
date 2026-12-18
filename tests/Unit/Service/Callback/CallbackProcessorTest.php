@@ -69,6 +69,7 @@ final class CallbackProcessorTest extends TestCase
         $processor = new CallbackProcessor(
             new SignatureVerifier(''),
             new CallbackDispatcher(['payment' => ['authorized' => $this->handler]]),
+            new InMemoryEventLog(),
             $this->logger
         );
 
@@ -113,6 +114,7 @@ final class CallbackProcessorTest extends TestCase
         $processor = new CallbackProcessor(
             new SignatureVerifier(self::PRIVATE_KEY),
             new CallbackDispatcher(['payment' => ['authorized' => $failing]]),
+            new InMemoryEventLog(),
             $this->logger
         );
 
@@ -125,6 +127,7 @@ final class CallbackProcessorTest extends TestCase
         $processor = new CallbackProcessor(
             new SignatureVerifier(self::PRIVATE_KEY),
             new CallbackDispatcher(['payment' => ['authorized' => $this->handler]]),
+            new InMemoryEventLog(),
             $this->logger
         );
 

@@ -36,6 +36,12 @@ final class CallbackDispatcher
     ) {
     }
 
+    // Checked before the event is logged, so events without a handler don't fill the event table.
+    public function handles(Callback $callback): bool
+    {
+        return isset($this->handlers[$callback->type][$callback->action]);
+    }
+
     /**
      * @return bool false when no handler is registered for the type and action
      *
@@ -43,12 +49,11 @@ final class CallbackDispatcher
      */
     public function dispatch(Callback $callback): bool
     {
-        $handler = $this->handlers[$callback->type][$callback->action] ?? null;
-        if ($handler === null) {
+        if (!$this->handles($callback)) {
             return false;
         }
 
-        $handler->handle($callback);
+        $this->handlers[$callback->type][$callback->action]->handle($callback);
 
         return true;
     }

@@ -38,6 +38,7 @@ final class CallbackProcessor
     public function __construct(
         private readonly SignatureVerifier $verifier,
         private readonly CallbackDispatcher $dispatcher,
+        private readonly CallbackEventLog $events,
         private readonly ApiLogger $logger,
     ) {
     }
@@ -81,26 +82,62 @@ final class CallbackProcessor
 
         $context = ['type' => $callback->type, 'action' => $callback->action, 'resource_id' => $callback->resourceId];
 
-        try {
-            $handled = $this->dispatcher->dispatch($callback);
-        } catch (\Throwable $e) {
-            $this->logger->error('pensopay callback failed, pensopay will retry', $context + [
-                'error' => $e::class,
-                'message' => $e->getMessage(),
-            ]);
-
-            return self::SERVER_ERROR;
-        }
-
-        if (!$handled) {
+        if (!$this->dispatcher->handles($callback)) {
             // Debug, not error: routine events such as payment.authorize_failed have no handler.
             $this->logger->debug('Ignored pensopay callback without handler', $context);
 
             return self::OK;
         }
 
+        try {
+            $claimed = $this->events->claim($callback);
+        } catch (\Throwable $e) {
+            $this->logFailure('Could not claim pensopay callback, pensopay will retry', $context, $e);
+
+            return self::SERVER_ERROR;
+        }
+
+        if (!$claimed) {
+            // pensopay redelivers the same body, so a repeat or an overlapping delivery changes nothing.
+            $this->logger->debug('Ignored repeated pensopay callback', $context);
+
+            return self::OK;
+        }
+
+        try {
+            $this->dispatcher->dispatch($callback);
+        } catch (\Throwable $e) {
+            $this->logFailure('pensopay callback failed, pensopay will retry', $context, $e);
+            $this->mark(fn () => $this->events->markFailed($callback), $context);
+
+            return self::SERVER_ERROR;
+        }
+
+        // The order change is done, so 200 even if this fails: the row stays processing and a retry can take it over later.
+        $this->mark(fn () => $this->events->markProcessed($callback), $context);
         $this->logger->debug('Processed pensopay callback', $context);
 
         return self::OK;
+    }
+
+    /**
+     * @param callable(): void $update
+     * @param array<string, mixed> $context
+     */
+    private function mark(callable $update, array $context): void
+    {
+        try {
+            $update();
+        } catch (\Throwable $e) {
+            $this->logFailure('Could not record pensopay callback result', $context, $e);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function logFailure(string $message, array $context, \Throwable $e): void
+    {
+        $this->logger->error($message, $context + ['error' => $e::class, 'message' => $e->getMessage()]);
     }
 }

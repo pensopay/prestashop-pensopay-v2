@@ -39,6 +39,7 @@ final class CallbackDispatcherTest extends TestCase
     {
         $callback = self::callbackOf('payment', 'captured');
 
+        self::assertTrue($this->dispatcher->handles($callback));
         self::assertTrue($this->dispatcher->dispatch($callback));
         self::assertSame([$callback], $this->captured->handled);
         self::assertSame([], $this->authorized->handled);
@@ -56,6 +57,7 @@ final class CallbackDispatcherTest extends TestCase
     #[DataProvider('unhandledCallbacks')]
     public function testIgnoresCallbackWithoutHandler(string $type, string $action): void
     {
+        self::assertFalse($this->dispatcher->handles(self::callbackOf($type, $action)));
         self::assertFalse($this->dispatcher->dispatch(self::callbackOf($type, $action)));
         self::assertSame([], $this->authorized->handled);
         self::assertSame([], $this->captured->handled);
