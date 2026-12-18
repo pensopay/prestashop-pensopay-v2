@@ -15,41 +15,40 @@ declare(strict_types=1);
 
 namespace PensoPay\PrestaShop\PrestaShop;
 
+use PensoPay\PrestaShop\Api\Callback\Callback;
+use PensoPay\PrestaShop\Service\Callback\CallbackEventLog;
+
 if (!defined('_PS_VERSION_')) {
     exit;
 }
 
 /**
- * One row per callback event: claim → process → updateResult. A failed event can be claimed again.
+ * One row per handled callback, keyed by the body hash: claim → handle → markProcessed or markFailed.
  */
-final class CallbackEventRepository
+final class CallbackEventRepository implements CallbackEventLog
 {
     // Without prefix. Installer creates it; pensopay.php drops it on uninstall.
     public const TABLE = 'pensopay_callback_event';
 
     public const PROCESSING = 'processing';
+    public const PROCESSED = 'processed';
     public const FAILED = 'failed';
 
-    /**
-     * Claims the event before it is processed, so two deliveries of the same callback can't both run.
-     *
-     * @param string $eventKey the event ID, or a hash of the callback body
-     *
-     * @return bool false when the event is being processed or was processed already
-     *
-     * @throws \RuntimeException
-     */
-    public function claim(int $paymentId, string $event, string $eventKey): bool
+    // A crash or timeout leaves the row in processing. Well above the order lock's 10 seconds and a normal request.
+    private const STALE_AFTER = 300;
+
+    public function claim(Callback $callback): bool
     {
+        $eventKey = $callback->bodyHash;
         $db = \Db::getInstance();
-        $now = date('Y-m-d H:i:s');
+        $now = time();
         // Db::insert() does not escape values. INSERT IGNORE turns a duplicate key into 0 affected rows.
         $inserted = $db->insert(self::TABLE, [
-            'payment_id' => (int) $paymentId,
-            'event' => pSQL($event),
+            'payment_id' => $callback->resourceId,
+            'event' => pSQL($callback->type . '.' . $callback->action),
             'event_key' => pSQL($eventKey),
             'result' => self::PROCESSING,
-            'date_received' => $now,
+            'date_received' => date('Y-m-d H:i:s', $now),
         ], false, true, \Db::INSERT_IGNORE);
 
         if (!$inserted) {
@@ -59,11 +58,13 @@ final class CallbackEventRepository
             return true;
         }
 
-        // A retry of a failed event. One conditional UPDATE, so concurrent retries can't both win.
+        // A retry of a failed or stuck event. One conditional UPDATE, so concurrent retries can't both win.
+        $stale = date('Y-m-d H:i:s', $now - self::STALE_AFTER);
         $updated = $db->update(
             self::TABLE,
-            ['result' => self::PROCESSING, 'date_received' => $now],
-            '`event_key` = \'' . pSQL($eventKey) . '\' AND `result` = \'' . self::FAILED . '\''
+            ['result' => self::PROCESSING, 'date_received' => date('Y-m-d H:i:s', $now)],
+            '`event_key` = \'' . pSQL($eventKey) . '\' AND (`result` = \'' . self::FAILED . '\''
+                . ' OR (`result` = \'' . self::PROCESSING . '\' AND `date_received` < \'' . $stale . '\'))'
         );
 
         if (!$updated) {
@@ -73,10 +74,20 @@ final class CallbackEventRepository
         return self::affectedRows($db) > 0;
     }
 
+    public function markProcessed(Callback $callback): void
+    {
+        $this->updateResult($callback->bodyHash, self::PROCESSED);
+    }
+
+    public function markFailed(Callback $callback): void
+    {
+        $this->updateResult($callback->bodyHash, self::FAILED);
+    }
+
     /**
      * @throws \RuntimeException
      */
-    public function updateResult(string $eventKey, string $result): void
+    private function updateResult(string $eventKey, string $result): void
     {
         $updated = \Db::getInstance()->update(
             self::TABLE,
