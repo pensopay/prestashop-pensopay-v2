@@ -30,11 +30,13 @@ final class CallbackProcessorTest extends TestCase
     private const BODY = '{"type":"payment","event":"payment.authorized","resource_id":1100000123,"resource":{"order":{"billing_address":{"name":"Jane Doe"}}}}';
 
     private RecordingHandler $handler;
+    private InMemoryEventLog $events;
     private MemoryLogger $logger;
 
     protected function setUp(): void
     {
         $this->handler = new RecordingHandler();
+        $this->events = new InMemoryEventLog();
         $this->logger = new MemoryLogger();
     }
 
@@ -66,14 +68,7 @@ final class CallbackProcessorTest extends TestCase
 
     public function testRejectsCallbackWithoutConfiguredPrivateKey(): void
     {
-        $processor = new CallbackProcessor(
-            new SignatureVerifier(''),
-            new CallbackDispatcher(['payment' => ['authorized' => $this->handler]]),
-            new InMemoryEventLog(),
-            $this->logger
-        );
-
-        self::assertSame(401, $processor->process('POST', self::BODY, self::sign(self::BODY)));
+        self::assertSame(401, $this->processor(privateKey: '')->process('POST', self::BODY, self::sign(self::BODY)));
         self::assertSame([], $this->handler->handled);
         self::assertStringContainsString('no private key', $this->logger->entries[0]['message'] ?? '');
     }
@@ -100,38 +95,62 @@ final class CallbackProcessorTest extends TestCase
 
         self::assertSame(200, $this->process('POST', $body, self::sign($body)));
         self::assertSame([], $this->handler->handled);
+        self::assertSame([], $this->events->results);
         self::assertSame($level, $this->logger->entries[0]['level'] ?? null);
     }
 
-    public function testAnswersServerErrorWhenHandlerFails(): void
+    public function testProcessesRepeatedCallbackOnce(): void
     {
-        $failing = new class implements CallbackHandler {
+        self::assertSame(200, $this->process('POST', self::BODY, self::sign(self::BODY)));
+        self::assertSame(200, $this->process('POST', self::BODY, self::sign(self::BODY)));
+        self::assertCount(1, $this->handler->handled);
+        self::assertSame(['processed'], array_values($this->events->results));
+    }
+
+    public function testRetriesFailedCallback(): void
+    {
+        $flaky = new class implements CallbackHandler {
+            public int $calls = 0;
+
             public function handle(Callback $callback): void
             {
-                throw new \RuntimeException('database unavailable');
+                if (++$this->calls === 1) {
+                    throw new \RuntimeException('database unavailable');
+                }
             }
         };
-        $processor = new CallbackProcessor(
-            new SignatureVerifier(self::PRIVATE_KEY),
-            new CallbackDispatcher(['payment' => ['authorized' => $failing]]),
-            new InMemoryEventLog(),
-            $this->logger
-        );
+        $processor = $this->processor($flaky);
 
         self::assertSame(500, $processor->process('POST', self::BODY, self::sign(self::BODY)));
         self::assertSame('database unavailable', $this->logger->entries[0]['context']['message'] ?? null);
+        self::assertSame(['failed'], array_values($this->events->results));
+
+        self::assertSame(200, $processor->process('POST', self::BODY, self::sign(self::BODY)));
+        self::assertSame(2, $flaky->calls);
+        self::assertSame(['processed'], array_values($this->events->results));
+    }
+
+    public function testAnswersServerErrorWhenClaimFails(): void
+    {
+        $this->events->failOnClaim = true;
+
+        self::assertSame(500, $this->process('POST', self::BODY, self::sign(self::BODY)));
+        self::assertSame([], $this->handler->handled);
     }
 
     private function process(string $method, string $body, ?string $signature): int
     {
-        $processor = new CallbackProcessor(
-            new SignatureVerifier(self::PRIVATE_KEY),
-            new CallbackDispatcher(['payment' => ['authorized' => $this->handler]]),
-            new InMemoryEventLog(),
+        return $this->processor()->process($method, $body, $signature);
+    }
+
+    private function processor(?CallbackHandler $handler = null, string $privateKey = self::PRIVATE_KEY): CallbackProcessor
+    {
+        return new CallbackProcessor(
+            new SignatureVerifier($privateKey),
+            new CallbackDispatcher(['payment' => ['authorized' => $handler ?? $this->handler]]),
+            $this->events,
             $this->logger
         );
-
-        return $processor->process($method, $body, $signature);
     }
 
     // SignatureVerifierTest pins the algorithm to a precomputed value; here we only need valid signatures.
