@@ -98,7 +98,8 @@ final class TransactionRepository
     }
 
     /**
-     * Saves the payment's state and amounts as pensopay reported them.
+     * Saves the payment's state and amounts as pensopay reported them. Skipped when the payment is older than what is
+     * saved, i.e. it has less captured or refunded: callbacks can arrive out of order, and amounts only ever grow.
      *
      * @throws \RuntimeException
      * @throws \PrestaShopDatabaseException in debug mode, like insert()
@@ -114,7 +115,9 @@ final class TransactionRepository
                 'amount_refunded' => $payment->refunded,
                 'date_upd' => date('Y-m-d H:i:s'),
             ],
-            '`payment_id` = ' . $payment->id
+            '`payment_id` = ' . (int) $payment->id
+            . ' AND `amount_captured` <= ' . (int) $payment->captured
+            . ' AND `amount_refunded` <= ' . (int) $payment->refunded
         );
 
         if (!$updated) {

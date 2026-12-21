@@ -37,4 +37,20 @@ final class MinorUnitsTest extends TestCase
     {
         self::assertSame($expected, MinorUnits::fromDecimal($amount, $currency));
     }
+
+    /**
+     * @return iterable<string, array{int, string, string}>
+     */
+    public static function formats(): iterable
+    {
+        yield 'two decimals, leading zero' => [2505, 'DKK', '25.05 DKK'];
+        yield 'zero decimals' => [1234, 'isk', '1234 ISK'];
+        yield 'three decimals, less than one' => [45, 'KWD', '0.045 KWD'];
+    }
+
+    #[DataProvider('formats')]
+    public function testFormatsByIsoExponent(int $amount, string $currency, string $expected): void
+    {
+        self::assertSame($expected, MinorUnits::format($amount, $currency));
+    }
 }

@@ -34,6 +34,22 @@ final class MinorUnits
         return (int) round($amount * 10 ** self::exponent($currency));
     }
 
+    // E.g. "25.00 DKK", for order notes. Integer maths, so no float rounding.
+    public static function format(int $amount, string $currency): string
+    {
+        $exponent = self::exponent($currency);
+        $currency = strtoupper($currency);
+        if ($exponent === 0) {
+            return $amount . ' ' . $currency;
+        }
+
+        $divisor = 10 ** $exponent;
+        $sign = $amount < 0 ? '-' : '';
+        $amount = abs($amount);
+
+        return $sign . intdiv($amount, $divisor) . '.' . str_pad((string) ($amount % $divisor), $exponent, '0', STR_PAD_LEFT) . ' ' . $currency;
+    }
+
     public static function exponent(string $currency): int
     {
         $currency = strtoupper($currency);
