@@ -70,7 +70,7 @@ class Pensopay extends PaymentModule
     {
         $this->name = 'pensopay';
         $this->tab = 'payments_gateways';
-        $this->version = '0.3.1';
+        $this->version = '0.4.0';
         $this->author = 'Pensopay A/S';
         $this->need_instance = 0;
         $this->ps_versions_compliancy = ['min' => '8.1.0', 'max' => _PS_VERSION_];

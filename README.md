@@ -27,6 +27,22 @@ The order is created when pensopay authorizes the payment, not when the customer
 - **Paying again for the same cart:** if the cart's previous payment is still open and the amount, currency, payment method and test mode are unchanged, the customer goes back to that payment instead of a new one. Otherwise the previous payment is cancelled and a new one is created.
 - **Emails:** PrestaShop sends the order confirmation, and Mail Alerts (`ps_emailalerts`) the new-order alert, when the order is created, as with any other payment module. The module's own order states send no emails.
 
+### After the order is created
+
+Captures, refunds and cancellations update the order, also when they are made in the pensopay app instead of the shop. The amounts are saved in `pensopay_transaction`, in minor units.
+
+| Callback | Order |
+|---|---|
+| `payment.captured` | Moves from "Payment authorized" to "Payment accepted" |
+| `payment.refunded`, full refund | Moves to "Refunded", also when the order is shipped or delivered |
+| `payment.refunded`, partial refund | Keeps its state and gets a private note with the amount, such as "pensopay: 25.00 DKK refunded (total refunded 40.00 DKK)." |
+| `payment.canceled` | Moves from "Payment authorized" to "Canceled", which puts the stock back |
+
+- **Orders only move forward.** A shipped or delivered order is never moved back by a capture or cancel. It gets a private note instead. So does an order in "Payment review needed" or in a state the merchant set by hand: the module never moves those.
+- **Callbacks out of order:** a callback that is older than what the shop already has, for example a capture that arrives after the refund, changes nothing. Amounts saved on the transaction never go down.
+- **At the same time as order creation:** the same lock on the cart makes a capture, refund or cancel wait until the order is created, and two callbacks for one payment never change the order at the same time.
+- **Emails:** the order moves through PrestaShop's normal state change, so "Payment accepted", "Refunded" and "Canceled" send their usual emails if they are set to.
+
 ## Callbacks
 
 Pensopay tells the shop what happened to a payment by sending a callback to `index.php?fc=module&module=pensopay&controller=callback`. The module sends this URL with each payment, so there is nothing to set up in the pensopay app.
@@ -46,7 +62,7 @@ Rejected callbacks, unreadable bodies and temporary errors are logged in `var/lo
 
 The callback works while the shop is in maintenance mode. It renders no theme, sets no cookies and never redirects.
 
-Each payment event is handled by its own class in `src/Service/Callback/`. The `payment.authorized` handler creates the order (see [Orders](#orders)). The `payment.captured` handler also creates it if it doesn't exist yet, in case the authorized callback never got through. The handlers for `payment.refunded` and `payment.canceled` only log the event for now. Subscription callbacks (`recurring` and `mandate`) can be supported later by registering their handlers in `ClientFactory::createCallbackProcessor()`.
+Each payment event is handled by its own class in `src/Service/Callback/`. The `payment.authorized` handler creates the order (see [Orders](#orders)). The `payment.captured` handler also creates it if it doesn't exist yet, in case the authorized callback never got through. The `payment.captured`, `payment.refunded` and `payment.canceled` handlers update the transaction and the order (see [After the order is created](#after-the-order-is-created)). Subscription callbacks (`recurring` and `mandate`) can be supported later by registering their handlers in `ClientFactory::createCallbackProcessor()`.
 
 ## Development
 
