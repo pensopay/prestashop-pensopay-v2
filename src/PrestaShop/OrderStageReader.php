@@ -23,19 +23,36 @@ if (!defined('_PS_VERSION_')) {
 
 final class OrderStageReader
 {
+    // Stage => configuration keys of its order states. The first is the one an order is moved to.
+    private const KEYS = [
+        'authorized' => [OrderStates::AUTHORIZED],
+        'captured' => ['PS_OS_PAYMENT'],
+        'refunded' => ['PS_OS_REFUND'],
+        'cancelled' => ['PS_OS_CANCELED'],
+        'shipped' => ['PS_OS_SHIPPING', 'PS_OS_DELIVERED'],
+    ];
+
     public static function of(\Order $order): OrderStage
     {
-        return OrderStage::of((int) $order->getCurrentState(), [
-            OrderStage::Authorized->value => [self::stateId(OrderStates::AUTHORIZED)],
-            OrderStage::Captured->value => [self::stateId('PS_OS_PAYMENT')],
-            OrderStage::Refunded->value => [self::stateId('PS_OS_REFUND')],
-            OrderStage::Cancelled->value => [self::stateId('PS_OS_CANCELED')],
-            OrderStage::Shipped->value => [self::stateId('PS_OS_SHIPPING'), self::stateId('PS_OS_DELIVERED')],
-        ]);
+        $stateIds = array_map(
+            static fn (array $keys): array => array_map(static fn (string $key): int => (int) \Configuration::get($key), $keys),
+            self::KEYS
+        );
+
+        return OrderStage::of((int) $order->getCurrentState(), $stateIds);
     }
 
-    private static function stateId(string $key): int
+    /**
+     * @throws \RuntimeException for a stage with no state of its own, or a state missing from the configuration
+     */
+    public static function stateId(OrderStage $stage): int
     {
-        return (int) \Configuration::get($key);
+        $key = self::KEYS[$stage->value][0] ?? null;
+        $id = $key !== null ? (int) \Configuration::get($key) : 0;
+        if ($id <= 0) {
+            throw new \RuntimeException('No order state configured for stage ' . $stage->value);
+        }
+
+        return $id;
     }
 }
