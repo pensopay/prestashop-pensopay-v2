@@ -99,15 +99,16 @@ final class ClientFactory
     {
         $logger = self::createLogger();
         $orders = new PaymentOrderCreator($module, $context, $logger);
+        $sync = new PaymentOrderSync($logger);
 
         return new CallbackProcessor(
             self::createSignatureVerifier(),
             new CallbackDispatcher([
                 'payment' => [
                     'authorized' => new AuthorizedHandler($orders, $logger),
-                    'captured' => new CapturedHandler($orders, $logger),
-                    'refunded' => new RefundedHandler($logger),
-                    'canceled' => new CanceledHandler($logger),
+                    'captured' => new CapturedHandler($orders, $sync, $logger),
+                    'refunded' => new RefundedHandler($sync, $logger),
+                    'canceled' => new CanceledHandler($sync, $logger),
                 ],
                 'recurring' => [],
                 'mandate' => [],

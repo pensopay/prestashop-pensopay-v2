@@ -27,7 +27,7 @@ final class CapturedHandlerTest extends TestCase
         $orders = new RecordingOrderCreator();
         $resource = json_decode((string) file_get_contents(__DIR__ . '/../../../../Fixtures/Api/payment_partially_captured.json'), true);
 
-        (new CapturedHandler($orders, new MemoryLogger()))->handle(self::capturedCallback($resource));
+        (new CapturedHandler($orders, new RecordingOrderSync(), new MemoryLogger()))->handle(self::capturedCallback($resource));
 
         self::assertCount(1, $orders->payments);
     }
@@ -37,7 +37,7 @@ final class CapturedHandlerTest extends TestCase
         $orders = new RecordingOrderCreator();
         $logger = new MemoryLogger();
 
-        (new CapturedHandler($orders, $logger))->handle(self::capturedCallback([]));
+        (new CapturedHandler($orders, new RecordingOrderSync(), $logger))->handle(self::capturedCallback([]));
 
         self::assertSame([], $orders->payments);
         self::assertSame('error', $logger->entries[0]['level']);

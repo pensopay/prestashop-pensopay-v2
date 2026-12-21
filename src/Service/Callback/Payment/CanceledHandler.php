@@ -16,25 +16,37 @@ declare(strict_types=1);
 namespace PensoPay\PrestaShop\Service\Callback\Payment;
 
 use PensoPay\PrestaShop\Api\Callback\Callback;
+use PensoPay\PrestaShop\Api\Dto\PaymentState;
 use PensoPay\PrestaShop\Api\Log\ApiLogger;
 use PensoPay\PrestaShop\Service\Callback\CallbackHandler;
+use PensoPay\PrestaShop\Service\Payment\OrderSync;
 
 if (!defined('_PS_VERSION_')) {
     exit;
 }
 
 /**
- * payment.canceled. Only logs for now: ENG-3785 cancels the order here.
+ * payment.canceled: moves the order to "Canceled", which gives the stock back through PrestaShop's normal flow.
  */
 final class CanceledHandler implements CallbackHandler
 {
     public function __construct(
+        private readonly OrderSync $sync,
         private readonly ApiLogger $logger,
     ) {
     }
 
+    /**
+     * @throws \Exception from OrderSync on a temporary failure, so pensopay retries
+     */
     public function handle(Callback $callback): void
     {
-        $this->logger->debug('Received payment.canceled callback', ['resource_id' => $callback->resourceId]);
+        $payment = CallbackPayment::read($callback, $this->logger);
+        if ($payment === null) {
+            return;
+        }
+
+        $this->sync->sync(PaymentState::Canceled, $payment);
+        $this->logger->debug('Handled payment.canceled callback', ['payment_id' => $payment->id]);
     }
 }
