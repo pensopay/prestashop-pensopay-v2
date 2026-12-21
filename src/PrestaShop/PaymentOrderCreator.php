@@ -35,9 +35,6 @@ if (!defined('_PS_VERSION_')) {
  */
 final class PaymentOrderCreator implements OrderCreator
 {
-    // Seconds to wait for the other path (callback or return page) to finish creating the order.
-    private const LOCK_TIMEOUT = 10;
-
     /**
      * @param PensopayClient|null $client null creates one from the module settings when first needed
      */
@@ -47,6 +44,8 @@ final class PaymentOrderCreator implements OrderCreator
         private readonly ApiLogger $logger,
         private readonly TransactionRepository $transactions = new TransactionRepository(),
         private ?PensopayClient $client = null,
+        private readonly CartLock $lock = new CartLock(),
+        private readonly OrderNote $notes = new OrderNote(),
     ) {
     }
 
@@ -68,14 +67,7 @@ final class PaymentOrderCreator implements OrderCreator
             return OrderCreation::UnknownPayment;
         }
 
-        // Locks the cart, not the payment: two payments for the same cart must not both create an order.
-        $lock = $this->lockName($transaction->cartId);
-        $this->acquire($lock);
-        try {
-            return $this->createLocked($transaction->reference, $payment);
-        } finally {
-            $this->release($lock);
-        }
+        return $this->lock->run($transaction->cartId, fn () => $this->createLocked($transaction->reference, $payment));
     }
 
     /**
@@ -187,14 +179,8 @@ final class PaymentOrderCreator implements OrderCreator
             ? sprintf('pensopay: a second payment (%d) was authorized for this cart and has been cancelled.', $payment->id)
             : sprintf('pensopay: a second payment (%d) was authorized for this cart and could not be cancelled. Cancel or refund it in the pensopay app.', $payment->id);
         try {
-            $message = new \Message();
-            $message->id_order = (int) $order->id;
-            $message->id_cart = (int) $order->id_cart;
-            $message->id_customer = (int) $order->id_customer;
-            $message->message = $note;
-            $message->private = true;
-            $message->add();
-        } catch (\PrestaShopException $e) {
+            $this->notes->add($order, $note);
+        } catch (\RuntimeException|\PrestaShopException $e) {
             $this->logger->error('Could not add note about second pensopay payment', ['order' => (int) $order->id, 'message' => $e->getMessage()]);
         }
     }
@@ -208,28 +194,6 @@ final class PaymentOrderCreator implements OrderCreator
             ?? $this->context->getTranslator()->trans('Card', [], 'Modules.Pensopay.Shop');
 
         return (string) $this->module->displayName . ' (' . $label . ')';
-    }
-
-    // GET_LOCK is server-wide, so the name includes the shop's database; MySQL allows 64 characters.
-    private function lockName(int $cartId): string
-    {
-        return 'pensopay_cart_' . md5(_DB_NAME_ . _DB_PREFIX_) . '_' . $cartId;
-    }
-
-    /**
-     * @throws \RuntimeException
-     */
-    private function acquire(string $lock): void
-    {
-        $acquired = \Db::getInstance()->getValue('SELECT GET_LOCK(\'' . pSQL($lock) . '\', ' . self::LOCK_TIMEOUT . ')', false);
-        if ((int) $acquired !== 1) {
-            throw new \RuntimeException('Timed out waiting for lock ' . $lock);
-        }
-    }
-
-    private function release(string $lock): void
-    {
-        \Db::getInstance()->getValue('SELECT RELEASE_LOCK(\'' . pSQL($lock) . '\')', false);
     }
 
     /**
