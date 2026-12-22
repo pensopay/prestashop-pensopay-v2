@@ -34,11 +34,13 @@ Captures, refunds and cancellations update the order, also when they are made in
 | Callback | Order |
 |---|---|
 | `payment.captured` | Moves from "Payment authorized" to "Payment accepted". A partial capture also gets a private note, such as "pensopay: 50.00 DKK of 100.00 DKK captured." |
-| `payment.refunded`, full refund | Moves to "Refunded", also when the order is shipped or delivered |
+| `payment.refunded`, full refund | Moves to "Refunded", also when the order is processing in progress, shipped or delivered |
 | `payment.refunded`, partial refund | Keeps its state and gets a private note with the amount, such as "pensopay: 25.00 DKK refunded (total refunded 40.00 DKK)." |
 | `payment.canceled` | Moves from "Payment authorized" to "Canceled", which puts the stock back |
 
 - **Orders only move forward.** A shipped or delivered order is never moved back by a capture or cancel. It gets a private note instead. So does an order in "Payment review needed" or in a state the merchant set by hand: the module never moves those.
+- **Backorders:** with backorder states on, an order for an out-of-stock product starts "On backorder" instead of "Payment authorized". A cancel or full refund moves it like an authorized order. A capture only adds a note, so it stays a backorder until the merchant restocks.
+- **Split carts:** when PrestaShop splits a cart into several orders, for example because its products need different carriers, one payment pays for all of them. Every callback updates each of those orders, and a note carries the amounts of the whole payment.
 - **Callbacks out of order:** a callback that is older than what the shop already has, for example a capture that arrives after the refund, changes nothing. Amounts saved on the transaction never go down.
 - **At the same time as order creation:** the same lock on the cart makes a capture, refund or cancel wait until the order is created, and two callbacks for one payment never change the order at the same time.
 - **Emails:** the order moves through PrestaShop's normal state change, so "Payment accepted", "Refunded" and "Canceled" send their usual emails if they are set to.

@@ -25,9 +25,12 @@ if (!defined('_PS_VERSION_')) {
 enum OrderStage: string
 {
     case Authorized = 'authorized';
+    // Payment accepted, or processing in progress.
     case Captured = 'captured';
     case Refunded = 'refunded';
     case Cancelled = 'cancelled';
+    // "On backorder", paid or not: core sets it instead of authorized when a product is out of stock.
+    case Backorder = 'backorder';
     // Shipped or delivered.
     case Shipped = 'shipped';
     // "Payment review needed", or a state the merchant set by hand: never moved automatically.

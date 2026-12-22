@@ -98,6 +98,23 @@ final class PaymentOrderSync implements OrderSync
             return;
         }
 
+        // A cart PrestaShop split by carrier has one order per package, all with the same reference and paid by this one payment.
+        foreach (\Order::getByReference((string) $order->reference) as $sibling) {
+            if ($sibling instanceof \Order && (int) $sibling->id !== (int) $order->id) {
+                $this->updateOne($sibling, $transaction, $event, $payment, ['order' => (int) $sibling->id] + $context);
+            }
+        }
+        $this->updateOne($order, $transaction, $event, $payment, $context);
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     *
+     * @throws \RuntimeException
+     * @throws \PrestaShopException
+     */
+    private function updateOne(\Order $order, Transaction $transaction, PaymentState $event, Payment $payment, array $context): void
+    {
         // Configuration::get() and the status emails read the order's shop on multistore.
         \Shop::setContext(\Shop::CONTEXT_SHOP, (int) $order->id_shop);
 

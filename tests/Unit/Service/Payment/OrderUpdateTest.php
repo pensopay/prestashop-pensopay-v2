@@ -64,6 +64,7 @@ final class OrderUpdateTest extends TestCase
         yield 'second partial refund notes only its own amount' => [PaymentState::Refunded, OrderStage::Captured, self::payment('refunded', 10000, 4000), 10000, 2500, 'pensopay: 15.00 DKK refunded (total refunded 40.00 DKK).'];
         yield 'capture after shipping keeps it shipped' => [PaymentState::Captured, OrderStage::Shipped, self::payment('captured', 10000, 0), 0, 0, 'pensopay: 100.00 DKK captured (total captured 100.00 DKK).'];
         yield 'cancel after shipping keeps it shipped' => [PaymentState::Canceled, OrderStage::Shipped, self::payment('canceled', 0, 0), 0, 0, 'pensopay: the payment was cancelled, but the order was not changed because of its current state. Check the order.'];
+        yield 'capture keeps a backorder' => [PaymentState::Captured, OrderStage::Backorder, self::payment('captured', 10000, 0), 0, 0, 'pensopay: 100.00 DKK captured (total captured 100.00 DKK).'];
         yield 'review needed is left to the merchant' => [PaymentState::Captured, OrderStage::Other, self::payment('captured', 10000, 0), 0, 0, 'pensopay: 100.00 DKK captured (total captured 100.00 DKK).'];
     }
 

@@ -33,6 +33,8 @@ final class OrderTransitionTest extends TestCase
         yield 'authorized → cancelled' => [OrderStage::Authorized, PaymentState::Canceled];
         yield 'captured → refunded' => [OrderStage::Captured, PaymentState::Refunded];
         yield 'shipped → refunded' => [OrderStage::Shipped, PaymentState::Refunded];
+        yield 'backorder → refunded' => [OrderStage::Backorder, PaymentState::Refunded];
+        yield 'backorder → cancelled' => [OrderStage::Backorder, PaymentState::Canceled];
     }
 
     #[DataProvider('forwardMoves')]
@@ -52,6 +54,7 @@ final class OrderTransitionTest extends TestCase
         yield 'shipped not cancelled' => [OrderStage::Shipped, PaymentState::Canceled];
         yield 'refunded is final' => [OrderStage::Refunded, PaymentState::Captured];
         yield 'cancelled is final' => [OrderStage::Cancelled, PaymentState::Captured];
+        yield 'backorder stays a backorder on capture' => [OrderStage::Backorder, PaymentState::Captured];
         yield 'already there' => [OrderStage::Captured, PaymentState::Captured];
         yield 'review needed is left to the merchant' => [OrderStage::Other, PaymentState::Captured];
         yield 'expired never moves an order' => [OrderStage::Authorized, PaymentState::Expired];

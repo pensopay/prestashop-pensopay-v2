@@ -26,10 +26,12 @@ final class OrderStageReader
     // Stage => configuration keys of its order states. The first is the one an order is moved to.
     private const KEYS = [
         'authorized' => [OrderStates::AUTHORIZED],
-        'captured' => ['PS_OS_PAYMENT'],
+        'captured' => ['PS_OS_PAYMENT', 'PS_OS_PREPARATION'],
         'refunded' => ['PS_OS_REFUND'],
         'cancelled' => ['PS_OS_CANCELED'],
         'shipped' => ['PS_OS_SHIPPING', 'PS_OS_DELIVERED'],
+        // PrestaShop gives a new order "not paid", even though its payment is authorized.
+        'backorder' => ['PS_OS_OUTOFSTOCK_PAID', 'PS_OS_OUTOFSTOCK_UNPAID'],
     ];
 
     public static function of(\Order $order): OrderStage
