@@ -54,13 +54,24 @@ final class OrderUpdate
 
     private static function captured(OrderStage $stage, Payment $payment, int $previousCaptured): self
     {
+        // Moved by stage, not by the new amount: order creation may already have saved it, e.g. an auto-captured payment.
+        if ($payment->captured > 0 && OrderTransition::allows($stage, PaymentState::Captured)) {
+            // "Payment accepted" alone hides that only part was captured.
+            $note = $payment->captured < $payment->amount
+                ? sprintf(
+                    'pensopay: %s of %s captured.',
+                    MinorUnits::format($payment->captured, $payment->currency),
+                    MinorUnits::format($payment->amount, $payment->currency)
+                )
+                : null;
+
+            return new self(OrderStage::Captured, $note);
+        }
+
         $amount = $payment->captured - $previousCaptured;
         // Nothing new: a repeat, or an older callback arriving after a newer one.
         if ($amount <= 0) {
             return self::nothing();
-        }
-        if (OrderTransition::allows($stage, PaymentState::Captured)) {
-            return new self(OrderStage::Captured, null);
         }
 
         return new self(null, sprintf(
@@ -72,14 +83,14 @@ final class OrderUpdate
 
     private static function refunded(OrderStage $stage, Payment $payment, int $previousRefunded): self
     {
-        $amount = $payment->refunded - $previousRefunded;
-        if ($amount <= 0) {
-            return self::nothing();
-        }
-
         $full = $payment->captured > 0 && $payment->refunded >= $payment->captured;
         if ($full && OrderTransition::allows($stage, PaymentState::Refunded)) {
             return new self(OrderStage::Refunded, null);
+        }
+
+        $amount = $payment->refunded - $previousRefunded;
+        if ($amount <= 0) {
+            return self::nothing();
         }
 
         return new self(null, sprintf(

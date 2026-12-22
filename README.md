@@ -33,7 +33,7 @@ Captures, refunds and cancellations update the order, also when they are made in
 
 | Callback | Order |
 |---|---|
-| `payment.captured` | Moves from "Payment authorized" to "Payment accepted" |
+| `payment.captured` | Moves from "Payment authorized" to "Payment accepted". A partial capture also gets a private note, such as "pensopay: 50.00 DKK of 100.00 DKK captured." |
 | `payment.refunded`, full refund | Moves to "Refunded", also when the order is shipped or delivered |
 | `payment.refunded`, partial refund | Keeps its state and gets a private note with the amount, such as "pensopay: 25.00 DKK refunded (total refunded 40.00 DKK)." |
 | `payment.canceled` | Moves from "Payment authorized" to "Canceled", which puts the stock back |

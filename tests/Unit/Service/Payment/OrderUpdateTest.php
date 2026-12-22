@@ -30,6 +30,8 @@ final class OrderUpdateTest extends TestCase
     public static function moves(): iterable
     {
         yield 'capture moves an authorized order' => [PaymentState::Captured, OrderStage::Authorized, self::payment('captured', 10000, 0), 0, 0, OrderStage::Captured];
+        yield 'capture moves an authorized order whose amount is already saved' => [PaymentState::Captured, OrderStage::Authorized, self::payment('captured', 10000, 0), 10000, 0, OrderStage::Captured];
+        yield 'full refund moves even when its amount is already saved' => [PaymentState::Refunded, OrderStage::Captured, self::payment('refunded', 10000, 10000), 10000, 10000, OrderStage::Refunded];
         yield 'full refund moves a captured order' => [PaymentState::Refunded, OrderStage::Captured, self::payment('refunded', 10000, 10000), 10000, 0, OrderStage::Refunded];
         yield 'full refund after earlier partial refund' => [PaymentState::Refunded, OrderStage::Captured, self::payment('refunded', 10000, 10000), 10000, 4000, OrderStage::Refunded];
         yield 'full refund moves a shipped order' => [PaymentState::Refunded, OrderStage::Shipped, self::payment('refunded', 10000, 10000), 10000, 0, OrderStage::Refunded];
@@ -43,6 +45,14 @@ final class OrderUpdateTest extends TestCase
 
         self::assertSame($expected, $update->moveTo);
         self::assertNull($update->note);
+    }
+
+    public function testPartialCaptureMovesAndNotesAmount(): void
+    {
+        $update = OrderUpdate::decide(PaymentState::Captured, OrderStage::Authorized, self::payment('captured', 5000, 0), 0, 0);
+
+        self::assertSame(OrderStage::Captured, $update->moveTo);
+        self::assertSame('pensopay: 50.00 DKK of 100.00 DKK captured.', $update->note);
     }
 
     /**
