@@ -30,15 +30,47 @@ final class OrderNote
      */
     public function add(\Order $order, string $text): void
     {
-        $message = new \Message();
-        $message->id_order = (int) $order->id;
-        $message->id_cart = (int) $order->id_cart;
-        $message->id_customer = (int) $order->id_customer;
+        // The order page reads customer_message through the order's thread, not the legacy ps_message table.
+        $message = new \CustomerMessage();
+        $message->id_customer_thread = $this->threadId($order);
+        $message->id_employee = 0;
         $message->message = $text;
         $message->private = true;
 
         if (!$message->add()) {
             throw new \RuntimeException('Could not add note to order ' . (int) $order->id);
         }
+    }
+
+    /**
+     * @throws \RuntimeException
+     * @throws \PrestaShopException
+     */
+    private function threadId(\Order $order): int
+    {
+        $existing = (int) \Db::getInstance()->getValue(
+            'SELECT `id_customer_thread` FROM `' . _DB_PREFIX_ . 'customer_thread`'
+            . ' WHERE `id_order` = ' . (int) $order->id . ' AND `id_customer` = ' . (int) $order->id_customer
+        );
+        if ($existing > 0) {
+            return $existing;
+        }
+
+        $customer = new \Customer((int) $order->id_customer);
+        $thread = new \CustomerThread();
+        $thread->id_contact = 0;
+        $thread->id_customer = (int) $order->id_customer;
+        $thread->id_shop = (int) $order->id_shop;
+        $thread->id_order = (int) $order->id;
+        $thread->id_lang = (int) $order->id_lang;
+        $thread->email = (string) $customer->email;
+        $thread->status = 'open';
+        $thread->token = \Tools::passwdGen(12);
+
+        if (!$thread->add()) {
+            throw new \RuntimeException('Could not add message thread to order ' . (int) $order->id);
+        }
+
+        return (int) $thread->id;
     }
 }
