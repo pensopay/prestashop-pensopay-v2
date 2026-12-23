@@ -195,8 +195,93 @@ check_no_duplicate_orders() {
   echo "OK: no test cart has more than one order."
 }
 
+# --- Scenarios
+
+# Seeds a cart with a pending payment attempt. Sets CART, PID (payment ID) and REF (reference).
+new_cart() {
+  local seeded
+  seeded="$(harness seed-cart)"
+  CART="$(field "$seeded" .cart_id)"
+  PID="$(field "$seeded" .payment_id)"
+  REF="$(field "$seeded" .reference)"
+}
+
+# Adds another payment attempt to CART, as a second tab does. Prints its payment ID.
+new_attempt() { field "$(harness seed-attempt "$CART")" .payment_id; }
+
+scenario_first_authorization() {
+  new_cart
+  send_callback authorized "$PID"
+  expect "first authorization: orders" 1 "$(order_count "$CART")"
+  expect "first authorization: state" "$STATE_AUTHORIZED" "$(order_state "$CART")"
+  expect "first authorization: transaction" "$(order_id "$CART") $REF" \
+    "$(sql "SELECT CONCAT(id_order, ' ', reference) FROM ps_pensopay_transaction WHERE payment_id = $PID")"
+  expect "first authorization: order reference" "$REF" "$(sql "SELECT reference FROM ps_orders WHERE id_cart = $CART")"
+  expect_log "first authorization" "$PID" '"result":"Created"'
+  echo "OK: first authorization creates one order, with the payment's reference."
+}
+
+scenario_replay() {
+  local body
+  new_cart
+  body="$(harness callback-body authorized "$PID")"
+  expect "replay: first delivery" 200 "$(post_callback "$body")"
+
+  # pensopay redelivers the same body: the event log answers it without reaching order creation.
+  expect "replay: same body" 200 "$(post_callback "$body")"
+  expect "replay, same body: orders" 1 "$(order_count "$CART")"
+  expect_log "replay, same body" "$PID" 'Ignored repeated pensopay callback'
+
+  # A later delivery for the same payment has another body, so it reaches order creation.
+  send_callback authorized "$PID" --updated-at=2026-12-01T10:05:00Z
+  expect "replay, new body: orders" 1 "$(order_count "$CART")"
+  expect_log "replay, new body" "$PID" '"result":"Exists"'
+  expect "replay: create" Exists "$(field "$(harness create "$PID" authorized)" .result)"
+  echo "OK: a replayed authorization is ignored or ends in Exists, and creates no second order."
+}
+
+scenario_second_payment() {
+  local second third result order
+  new_cart
+  send_callback authorized "$PID"
+  order="$(order_id "$CART")"
+
+  # No API key is set, so the second payment can't be cancelled and the merchant is told to do it.
+  second="$(new_attempt)"
+  send_callback authorized "$second"
+  expect "second payment: orders" 1 "$(order_count "$CART")"
+  expect_log "second payment" "$second" '"result":"Duplicate"'
+  expect "second payment: note" 1 "$(note_count "$order" "second payment ($second) was authorized for this cart and could not be cancelled")"
+
+  third="$(new_attempt)"
+  result="$(harness create "$third" authorized --cancel=canceled)"
+  expect "third payment: result" Duplicate "$(field "$result" .result)"
+  expect "third payment: cancel request" "POST /v2/payments/$third/cancel" "$(field "$result" '.requests | join(",")')"
+  expect "third payment: note" 1 "$(note_count "$order" "second payment ($third) was authorized for this cart and has been cancelled")"
+  expect "third payment: state" canceled "$(tx_state "$third")"
+  expect "third payment: orders" 1 "$(order_count "$CART")"
+  echo "OK: another payment for the same cart is refused as Duplicate, cancelled, and noted on the order."
+}
+
+# The return page and the callback in parallel, a few rounds, as a lost race only shows now and then.
+scenario_return_and_callback_race() {
+  local round
+  for round in 1 2 3 4 5; do
+    new_cart
+    race "$CART" "send_callback authorized $PID" "harness resolve-late $CART --get=authorized >/dev/null"
+    expect "return and callback race, round $round: orders" 1 "$(order_count "$CART")"
+    expect "return and callback race, round $round: transaction order" "$(order_id "$CART")" \
+      "$(sql "SELECT id_order FROM ps_pensopay_transaction WHERE payment_id = $PID")"
+  done
+  echo "OK: the return page and the callback at the same time create one order (5 rounds)."
+}
+
 main() {
   setup
+  scenario_first_authorization
+  scenario_replay
+  scenario_second_payment
+  scenario_return_and_callback_race
   check_no_duplicate_orders
   log "Order-flow test passed for $SVC"
 }
