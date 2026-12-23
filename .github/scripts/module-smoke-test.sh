@@ -29,19 +29,9 @@
 set -euo pipefail
 
 SVC="${1:-}"
-case "$SVC" in
-  ps81 | ps82 | ps90 | ps92) ;;
-  *)
-    echo "Usage: $0 ps81|ps82|ps90|ps92" >&2
-    exit 2
-    ;;
-esac
+# shellcheck source=.github/scripts/lib.sh
+source "$(dirname "$0")/lib.sh"
 
-V="${SVC#ps}"
-DB="db${V}"
-PORT="80${V}"
-TAG_VAR="PS${V}_TAG"
-MODULE="pensopay"
 WAIT_SECONDS="${WAIT_SECONDS:-600}"
 LEGACY_PHP_TAG="${LEGACY_PHP_TAG:-}"
 
@@ -55,25 +45,6 @@ TABLES="ps_pensopay_transaction ps_pensopay_callback_event"
 
 # Keep in sync with OrderStates::DEFINITIONS. Each entry is key:paid:logable:invoice.
 ORDER_STATES="PENSOPAY_OS_AUTHORIZED:1:1:0 PENSOPAY_OS_REVIEW:0:0:0"
-
-cd "$(dirname "$0")/../.."
-
-COMPOSE=(docker compose --profile "$SVC")
-
-log() { printf '\n==> %s\n' "$*"; }
-
-fail() {
-  echo "FAIL: $*" >&2
-  log "Shop container logs (last 200 lines)"
-  "${COMPOSE[@]}" logs --no-color --tail 200 "$SVC" || true
-  log "PrestaShop logs (var/logs)"
-  "${COMPOSE[@]}" exec -T "$SVC" sh -c 'tail -n 100 var/logs/*.log 2>/dev/null || echo "(no log files)"' || true
-  exit 1
-}
-
-# As the web server's user: files that PHP creates as root (var/cache) would break the shop afterwards.
-shop_exec() { "${COMPOSE[@]}" exec -T -u www-data "$SVC" "$@"; }
-sql() { "${COMPOSE[@]}" exec -T -e MYSQL_PWD=prestashop "$DB" mariadb -uroot prestashop -Nse "$1"; }
 
 # Prints the module's `active` value, or nothing if the module is not installed.
 module_state() { sql "SELECT active FROM ps_module WHERE name = '${MODULE}'"; }
