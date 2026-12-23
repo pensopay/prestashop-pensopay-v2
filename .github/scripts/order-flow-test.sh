@@ -276,12 +276,150 @@ scenario_return_and_callback_race() {
   echo "OK: the return page and the callback at the same time create one order (5 rounds)."
 }
 
+# A double click or a second tab ends in two payments for one cart, both authorized at the same time.
+scenario_two_tabs() {
+  local second order
+  new_cart
+  second="$(new_attempt)"
+  race "$CART" "send_callback authorized $PID" "send_callback authorized $second"
+  order="$(order_id "$CART")"
+  expect "two tabs: orders" 1 "$(order_count "$CART")"
+  # Either payment may win; the other one gets the note.
+  expect "two tabs: note for the losing payment" 1 "$(note_count "$order" "pensopay: a second payment (")"
+  echo "OK: two payments for one cart authorized at the same time create one order, and the other one is noted."
+}
+
+scenario_callback_before_return() {
+  new_cart
+  send_callback authorized "$PID"
+  # The return page sees the order and doesn't ask pensopay.
+  expect "callback before return: requests" "" "$(field "$(harness resolve-late "$CART" --get=authorized)" '.requests | join(",")')"
+  expect "callback before return: orders" 1 "$(order_count "$CART")"
+  echo "OK: callback before the return page: one order, and the return page doesn't ask pensopay."
+}
+
+scenario_return_before_callback() {
+  local resolved
+  new_cart
+  resolved="$(harness resolve-late "$CART" --get=authorized)"
+  expect "return before callback: requests" "GET /v2/payments/$PID" "$(field "$resolved" '.requests | join(",")')"
+  expect "return before callback: order created" "$(order_id "$CART")" "$(field "$resolved" .order_id)"
+  send_callback authorized "$PID"
+  expect "return before callback: orders" 1 "$(order_count "$CART")"
+  expect_log "return before callback" "$PID" '"result":"Exists"'
+  echo "OK: return page before the callback: the return page creates the order, the callback finds it."
+}
+
+scenario_two_callbacks_race() {
+  new_cart
+  race "$CART" "send_callback authorized $PID" "send_callback captured $PID"
+  expect "authorized and captured at once: orders" 1 "$(order_count "$CART")"
+  expect "authorized and captured at once: state" "$STATE_CAPTURED" "$(order_state "$CART")"
+  echo "OK: authorized and captured for one payment at the same time: one order, and it ends captured."
+}
+
+scenario_captured_before_authorized() {
+  local order history
+  new_cart
+  send_callback captured "$PID"
+  order="$(order_id "$CART")"
+  expect "captured first: state" "$STATE_CAPTURED" "$(order_state "$CART")"
+  history="$(history_count "$order")"
+
+  send_callback authorized "$PID"
+  expect "late authorized: orders" 1 "$(order_count "$CART")"
+  expect "late authorized: state" "$STATE_CAPTURED" "$(order_state "$CART")"
+  expect "late authorized: state history" "$history" "$(history_count "$order")"
+  expect_log "late authorized" "$PID" '"result":"Exists"'
+  echo "OK: captured before authorized creates the order captured, and the late authorized changes nothing."
+}
+
+# Sends payment.<state>, checks the order moved to the expected state without a note, then sends it again with
+# another body, as a later delivery, and checks nothing changes. Args: label, state, expected order state.
+expect_sync_once() {
+  local label="$1" state="$2" expected="$3" order history
+  order="$(order_id "$CART")"
+  send_callback "$state" "$PID"
+  expect "$label: state" "$expected" "$(order_state "$CART")"
+  expect "$label: notes" 0 "$(note_count "$order" "pensopay:")"
+  history="$(history_count "$order")"
+
+  send_callback "$state" "$PID" --updated-at=2026-12-01T10:30:00Z
+  expect "$label repeated: state" "$expected" "$(order_state "$CART")"
+  expect "$label repeated: state history" "$history" "$(history_count "$order")"
+  expect "$label repeated: notes" 0 "$(note_count "$order" "pensopay:")"
+}
+
+# The module has no back-office actions yet: the merchant captures, refunds or cancels in the pensopay app, and the
+# callback, possibly delivered twice, brings the order along.
+scenario_merchant_actions() {
+  new_cart
+  send_callback authorized "$PID"
+  expect_sync_once "merchant capture" captured "$STATE_CAPTURED"
+  expect_sync_once "merchant refund" refunded "$STATE_REFUNDED"
+
+  new_cart
+  send_callback authorized "$PID"
+  expect_sync_once "merchant cancel" canceled "$STATE_CANCELLED"
+  echo "OK: capture, refund and cancel in the pensopay app move the order once, and a repeated callback changes nothing."
+}
+
+scenario_cancel_then_retry() {
+  local cancelled result retry
+  new_cart
+  cancelled="$PID"
+  result="$(harness cancel "$CART" --get=pending --cancel=canceled)"
+  expect "cancel: action" Cancelled "$(field "$result" .action)"
+  expect "cancel: requests" "GET /v2/payments/$cancelled,POST /v2/payments/$cancelled/cancel" "$(field "$result" '.requests | join(",")')"
+  expect "cancel: state" canceled "$(tx_state "$cancelled")"
+  expect "cancel: orders" 0 "$(order_count "$CART")"
+
+  retry="$(new_attempt)"
+  send_callback authorized "$retry"
+  expect "retry: orders" 1 "$(order_count "$CART")"
+
+  # The cancelled payment must never add a second order, even if it reports authorized late.
+  send_callback authorized "$cancelled"
+  expect "late authorized for the cancelled payment: orders" 1 "$(order_count "$CART")"
+  expect_log "late authorized for the cancelled payment" "$cancelled" '"result":"Duplicate"'
+  echo "OK: a cancelled payment and its retry create one order, from the retry."
+}
+
+scenario_cancel_after_authorization() {
+  local result
+  new_cart
+  result="$(harness cancel "$CART" --get=authorized)"
+  expect "cancel, already authorized: action" Confirmation "$(field "$result" .action)"
+  expect "cancel, already authorized: requests" "GET /v2/payments/$PID" "$(field "$result" '.requests | join(",")')"
+  expect "cancel, already authorized: orders" 0 "$(order_count "$CART")"
+
+  # The cancel loses the race against the authorization: pensopay refuses it, and the payment is read again.
+  new_cart
+  result="$(harness cancel "$CART" --get=pending --cancel=error --refetch=authorized)"
+  expect "cancel refused: action" Confirmation "$(field "$result" .action)"
+  expect "cancel refused: requests" "GET /v2/payments/$PID,POST /v2/payments/$PID/cancel,GET /v2/payments/$PID" \
+    "$(field "$result" '.requests | join(",")')"
+  # The cancel page sends the customer on to the return page, which creates the order.
+  harness resolve-late "$CART" --get=authorized >/dev/null
+  expect "cancel refused, then return page: orders" 1 "$(order_count "$CART")"
+  echo "OK: the cancel page leaves an authorized payment alone, also when its cancel loses the race."
+}
+
 main() {
   setup
   scenario_first_authorization
   scenario_replay
   scenario_second_payment
   scenario_return_and_callback_race
+  scenario_two_tabs
+  scenario_callback_before_return
+  scenario_return_before_callback
+  scenario_two_callbacks_race
+  scenario_captured_before_authorized
+  scenario_merchant_actions
+  scenario_cancel_then_retry
+  scenario_cancel_after_authorization
+  # Reconciliation running while a late callback arrives is tested with reconciliation itself (ENG-3811).
   check_no_duplicate_orders
   log "Order-flow test passed for $SVC"
 }
