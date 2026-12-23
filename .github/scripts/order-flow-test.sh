@@ -206,8 +206,13 @@ new_cart() {
   REF="$(field "$seeded" .reference)"
 }
 
-# Adds another payment attempt to CART, as a second tab does. Prints its payment ID.
-new_attempt() { field "$(harness seed-attempt "$CART")" .payment_id; }
+# Adds another payment attempt to CART, as a second tab does. Sets ATTEMPT to its payment ID.
+# Called directly, not in $(...): bash turns off set -e there, so a failed harness call would go unnoticed.
+new_attempt() {
+  local seeded
+  seeded="$(harness seed-attempt "$CART")"
+  ATTEMPT="$(field "$seeded" .payment_id)"
+}
 
 scenario_first_authorization() {
   new_cart
@@ -222,7 +227,7 @@ scenario_first_authorization() {
 }
 
 scenario_replay() {
-  local body
+  local body created
   new_cart
   body="$(harness callback-body authorized "$PID")"
   expect "replay: first delivery" 200 "$(post_callback "$body")"
@@ -236,7 +241,8 @@ scenario_replay() {
   send_callback authorized "$PID" --updated-at=2026-12-01T10:05:00Z
   expect "replay, new body: orders" 1 "$(order_count "$CART")"
   expect_log "replay, new body" "$PID" '"result":"Exists"'
-  expect "replay: create" Exists "$(field "$(harness create "$PID" authorized)" .result)"
+  created="$(harness create "$PID" authorized)"
+  expect "replay: create" Exists "$(field "$created" .result)"
   echo "OK: a replayed authorization is ignored or ends in Exists, and creates no second order."
 }
 
@@ -247,13 +253,15 @@ scenario_second_payment() {
   order="$(order_id "$CART")"
 
   # No API key is set, so the second payment can't be cancelled and the merchant is told to do it.
-  second="$(new_attempt)"
+  new_attempt
+  second="$ATTEMPT"
   send_callback authorized "$second"
   expect "second payment: orders" 1 "$(order_count "$CART")"
   expect_log "second payment" "$second" '"result":"Duplicate"'
   expect "second payment: note" 1 "$(note_count "$order" "second payment ($second) was authorized for this cart and could not be cancelled")"
 
-  third="$(new_attempt)"
+  new_attempt
+  third="$ATTEMPT"
   result="$(harness create "$third" authorized --cancel=canceled)"
   expect "third payment: result" Duplicate "$(field "$result" .result)"
   expect "third payment: cancel request" "POST /v2/payments/$third/cancel" "$(field "$result" '.requests | join(",")')"
@@ -280,7 +288,8 @@ scenario_return_and_callback_race() {
 scenario_two_tabs() {
   local second order
   new_cart
-  second="$(new_attempt)"
+  new_attempt
+  second="$ATTEMPT"
   race "$CART" "send_callback authorized $PID" "send_callback authorized $second"
   order="$(order_id "$CART")"
   expect "two tabs: orders" 1 "$(order_count "$CART")"
@@ -290,10 +299,12 @@ scenario_two_tabs() {
 }
 
 scenario_callback_before_return() {
+  local resolved
   new_cart
   send_callback authorized "$PID"
   # The return page sees the order and doesn't ask pensopay.
-  expect "callback before return: requests" "" "$(field "$(harness resolve-late "$CART" --get=authorized)" '.requests | join(",")')"
+  resolved="$(harness resolve-late "$CART" --get=authorized)"
+  expect "callback before return: requests" "" "$(field "$resolved" '.requests | join(",")')"
   expect "callback before return: orders" 1 "$(order_count "$CART")"
   echo "OK: callback before the return page: one order, and the return page doesn't ask pensopay."
 }
@@ -374,7 +385,8 @@ scenario_cancel_then_retry() {
   expect "cancel: state" canceled "$(tx_state "$cancelled")"
   expect "cancel: orders" 0 "$(order_count "$CART")"
 
-  retry="$(new_attempt)"
+  new_attempt
+  retry="$ATTEMPT"
   send_callback authorized "$retry"
   expect "retry: orders" 1 "$(order_count "$CART")"
 
