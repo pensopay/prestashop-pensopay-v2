@@ -28,12 +28,15 @@ COMPOSE=(docker compose --profile "$SVC")
 
 log() { printf '\n==> %s\n' "$*"; }
 
+# All to stderr, so a failure inside $(...) still shows its logs.
 fail() {
-  echo "FAIL: $*" >&2
-  log "Shop container logs (last 200 lines)"
-  "${COMPOSE[@]}" logs --no-color --tail 200 "$SVC" || true
-  log "PrestaShop logs (var/logs)"
-  "${COMPOSE[@]}" exec -T "$SVC" sh -c 'tail -n 100 var/logs/*.log 2>/dev/null || echo "(no log files)"' || true
+  {
+    echo "FAIL: $*"
+    log "Shop container logs (last 200 lines)"
+    "${COMPOSE[@]}" logs --no-color --tail 200 "$SVC" || true
+    log "PrestaShop logs (var/logs)"
+    "${COMPOSE[@]}" exec -T "$SVC" sh -c 'tail -n 100 var/logs/*.log 2>/dev/null || echo "(no log files)"' || true
+  } >&2
   exit 1
 }
 
