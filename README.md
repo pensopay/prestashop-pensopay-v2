@@ -88,7 +88,8 @@ The first start downloads the image and installs the shop, which takes a few min
 | `composer stan` | PHPStan inside the PrestaShop 8.1 Docker image, so it sees core classes. Another version: `PS_VERSION=<image tag> composer stan` |
 | `make up` / `down` / `logs` / `shell` | Start, stop, follow logs of, or open a shell in a shop |
 | `make reset` | Delete a shop and its database, for a clean install on the next start |
-| `make smoke` | Install and uninstall the module and check the database, as CI does |
+| `make smoke` | Install the module, run the order flow, uninstall, and check the database, as CI does |
+| `make order-flow` | Run the order and callback race cases in a shop with the module installed |
 | `make ide-source` | Copy PrestaShop core source into `.prestashop/` for editor autocompletion |
 
 All `make` targets take `V=81`, `82`, `90` or `92` (default `81`). Run `make` on its own to list them.
@@ -113,7 +114,7 @@ The back office is at `/admin-dev` on each shop. The exact image tags are pinned
 
 ### Smoke test
 
-`make smoke V=81` starts the shop, installs and uninstalls the module, and checks each step in the database. It also sends callbacks to the installed module, including one in maintenance mode, and checks the response codes. It refuses to run if the module is already installed, so it never touches a module you have set up.
+`make smoke V=81` starts the shop, installs and uninstalls the module, and checks each step in the database. It also sends callbacks to the installed module, including one in maintenance mode, checks the response codes, and runs the [order-flow test](#order-flow-test). It refuses to run if the module is already installed, so it never touches a module you have set up. On a new local shop, PrestaShop's installer has already installed the module from the mounted folder, so uninstall it once first.
 
 To test without touching your local shop, use a separate Compose project. It uses the same port, so stop your local shop for that version first:
 
@@ -123,6 +124,16 @@ COMPOSE_PROJECT_NAME=pensopay-smoke docker compose --profile ps92 down -v   # cl
 ```
 
 To also test the PHP version guard, as CI does on PrestaShop 8.1: `LEGACY_PHP_TAG=8.1.7-7.4-apache make smoke V=81`.
+
+### Order-flow test
+
+[order-flow-test.sh](.github/scripts/order-flow-test.sh) checks that a cart gets exactly one order, whatever order the callbacks, the return page and the cancel page arrive in. It covers a first authorization, replayed callbacks, a second payment for the same cart, captured before authorized, capture, refund and cancel made in the pensopay app, a cancelled payment followed by a retry, and the cancel page losing the race against an authorization. The smoke test runs it after the first install; `make order-flow V=81` runs it on its own against a shop with the module installed.
+
+- **Real shop, real callbacks.** [tests/Shop/harness.php](tests/Shop/harness.php) runs inside the shop container and seeds carts and payment attempts. Callbacks are signed HTTP requests to the real endpoint. The return and cancel page logic (`LatePaymentResolver`, `CancelHandler`) and the second-payment cancel run through the harness against a mocked pensopay API, because the API client only accepts https.
+- **Races run in parallel, provably.** The harness holds the cart's lock while the contenders start, and the test passes only once all of them are waiting for that lock at the same moment.
+- **Nothing reaches pensopay.** The test removes the API key for the run, enables debug logging, and puts the settings back afterwards. It creates customers, carts and orders, so run it on a shop you don't mind filling with test data.
+
+Reconciliation of authorized payments without an order (ENG-3811) isn't built yet; its race with a late callback will be tested with it.
 
 ### Editor autocompletion
 
@@ -137,7 +148,7 @@ PrestaShop core classes aren't a Composer package, so editors can't find them. `
 [ci.yml](.github/workflows/ci.yml) runs on every pull request and on pushes to `main` and `staging`:
 
 1. **Checks** (about a minute): lint, unit tests, and the PHP 7.2 syntax check.
-2. **One smoke job per PrestaShop/PHP combination** in the table above, using a `vendor/` without dev dependencies, like a release. The PHP 8.1 job of each PrestaShop version also runs PHPStan. The PrestaShop 8.1 job also switches the shop to PHP 7.4 and checks that the version guard works.
+2. **One smoke job per PrestaShop/PHP combination** in the table above, using a `vendor/` without dev dependencies, like a release. Each job also runs the order-flow test. The PHP 8.1 job of each PrestaShop version also runs PHPStan. The PrestaShop 8.1 job also switches the shop to PHP 7.4 and checks that the version guard works.
 
 Branch protection requires only the **CI result** check, which passes when every job passes. Actions are pinned to commit SHAs and updated weekly by Dependabot. The comments in `ci.yml` explain the details.
 

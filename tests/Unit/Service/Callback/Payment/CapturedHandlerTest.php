@@ -49,6 +49,21 @@ final class CapturedHandlerTest extends TestCase
         self::assertSame('error', $logger->entries[0]['level']);
     }
 
+    // The retry must still find the amounts unsaved, or it has nothing to move the new order with.
+    public function testCreationFailureSkipsSync(): void
+    {
+        $sync = new RecordingOrderSync();
+        $handler = new CapturedHandler(new RecordingOrderCreator(new \RuntimeException('lock timeout')), $sync, new MemoryLogger());
+
+        try {
+            $handler->handle(self::capturedCallback(self::fixture()));
+            self::fail('Expected the creation failure to propagate');
+        } catch (\RuntimeException $e) {
+            self::assertSame('lock timeout', $e->getMessage());
+        }
+        self::assertSame([], $sync->synced);
+    }
+
     // So the endpoint answers 500 and pensopay retries.
     public function testSyncFailurePropagates(): void
     {

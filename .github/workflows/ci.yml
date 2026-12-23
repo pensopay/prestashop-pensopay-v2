@@ -3,8 +3,9 @@
 #   checks  Runs once: lint, unit tests, and a syntax check of pensopay.php and
 #           upgrade/ on PHP 7.2. Fast, so most mistakes fail here within a minute.
 #   smoke   One job per PrestaShop and PHP combination. Starts the matching
-#           shop from docker-compose.yml, then installs and uninstalls the
-#           module (.github/scripts/module-smoke-test.sh). The PHP 8.1 row of
+#           shop from docker-compose.yml, installs the module, runs the order
+#           and callback race cases against it, and uninstalls it
+#           (.github/scripts/module-smoke-test.sh). The PHP 8.1 row of
 #           each PrestaShop version also runs PHPStan against that version.
 #           The PS 8.1 row then switches the same shop to PHP 7.4 to test the
 #           PHP version guard.
@@ -169,7 +170,7 @@ jobs:
         # docker-compose.yml reads the tag from PS81_TAG, PS82_TAG, PS90_TAG or PS92_TAG.
         run: echo "PS${SERVICE#ps}_TAG=$PS_IMAGE_TAG" >> "$GITHUB_ENV"
 
-      - name: Install and uninstall the module
+      - name: Install the module, run the order flow, uninstall
         run: .github/scripts/module-smoke-test.sh "$SERVICE"
 
       - name: Stop the shop

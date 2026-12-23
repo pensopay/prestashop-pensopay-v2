@@ -9,7 +9,7 @@ COMPOSE = docker compose --profile ps$(V)
 IDE_V ?= 81
 IDE_DIR = .prestashop
 
-.PHONY: help up down logs reset shell smoke build ide-source
+.PHONY: help up down logs reset shell smoke order-flow build ide-source
 .DEFAULT_GOAL := help
 
 help: ## List the available targets
@@ -34,8 +34,11 @@ reset: ## Delete the shop and its database, so the next start is a clean install
 shell: ## Open a shell in the shop container
 	$(COMPOSE) exec ps$(V) bash
 
-smoke: ## Install and uninstall the module in the shop and check both (same as CI)
+smoke: ## Install the module, run the order flow, uninstall, and check each step (same as CI)
 	.github/scripts/module-smoke-test.sh ps$(V)
+
+order-flow: ## Run the order and callback race cases in the shop (module installed; smoke runs it too)
+	.github/scripts/order-flow-test.sh ps$(V)
 
 build: ## Build the release zip for the version in pensopay.php (FORCE=1 overwrites without asking)
 	bin/build.sh $(if $(filter 1,$(FORCE)),--force) $(VERSION)

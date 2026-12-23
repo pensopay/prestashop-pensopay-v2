@@ -12,7 +12,9 @@
 # uninstall, no hook registrations may remain.
 #
 # After the first install, the callback endpoint must answer 401, 405 and 200
-# with no body and no cookie, also in maintenance mode.
+# with no body and no cookie, also in maintenance mode. Then the order-flow test
+# (.github/scripts/order-flow-test.sh) runs the order creation and callback race
+# cases against the shop.
 #
 # Set LEGACY_PHP_TAG to an image of the same PrestaShop version on PHP below
 # 8.1 to also test the PHP version guard. The script then installs the module,
@@ -253,6 +255,7 @@ fi
 install_and_check
 first_state_ids="$STATE_IDS"
 check_callback_endpoint
+.github/scripts/order-flow-test.sh "$SVC"
 uninstall_and_check
 
 # A reinstall must reuse the order states instead of creating new ones.
